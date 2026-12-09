@@ -1,29 +1,36 @@
 import connectMongoDB from "@/lib/mongodb";
 import Order from "@/models/order";
-import { NextApiRequest, NextApiResponse } from "next";
+import { NextRequest } from "next/server";
+import { auth } from "auth";
+import mongoose from "mongoose";
 
 export async function GET(
-  request: NextApiRequest,
-  { params }: { params: { id: string } },
-  response: NextApiResponse
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> | { id: string } }
 ) {
-  const { id } = params;
   try {
+    const session = await auth();
+    if (!session?.user) {
+      return Response.json({ message: "Unauthorized" }, { status: 401 });
+    }
+
+    const resolvedParams = await Promise.resolve(params);
+    const { id } = resolvedParams;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return Response.json({ message: "Invalid order ID" }, { status: 400 });
+    }
+
     await connectMongoDB();
-    const result = await Order.findOne({ _id: id });
-    if (result) {
-      return Response.json({ orderDatas: result });
+    const result = await Order.findById(id).lean();
+
+    if (!result) {
+      return Response.json({ message: "Order not found" }, { status: 404 });
     }
-    return Response.json("Data Not Found", {
-      status: 400,
-    });
+
+    return Response.json({ orderDatas: result }, { status: 200 });
   } catch (error) {
-    if (error instanceof Error) {
-      return Response.json(
-        { message: "Error", error: error.message },
-        { status: 500 }
-      );
-    }
-    return Response.json({ message: "Error", error }, { status: 500 });
+    const message = error instanceof Error ? error.message : "Server error";
+    return Response.json({ message: "Error", error: message }, { status: 500 });
   }
 }

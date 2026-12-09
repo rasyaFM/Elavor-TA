@@ -5,154 +5,225 @@ import SectionHeaders from "@/components/sectionHeaders";
 import { rupiah } from "@/lib/utils";
 import { useSession } from "next-auth/react";
 import Link from "next/link";
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 
-const getUser = async (id: string) => {
-  try {
-    const res = await fetch("/api/user/" + id);
-    const data = await res.json();
-    if (data.user) {
-      return data.user;
+export default function ProfilePage() {
+  const { data: session, status } = useSession();
+  const userSafe: IUserSession = session?.user ?? {};
+  const userId = userSafe.id;
+
+  const [userProfile, setUserProfile] = useState<any>(null);
+  const [orders, setOrders] = useState<any[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+
+  const fetchProfileData = useCallback(async (id: string) => {
+    setIsLoading(true);
+    try {
+      const [userRes, orderRes] = await Promise.all([
+        fetch(`/api/user/${id}`),
+        fetch(`/api/order/user/${id}`),
+      ]);
+
+      if (userRes.ok) {
+        const userData = await userRes.json();
+        if (userData?.user) setUserProfile(userData.user);
+      }
+
+      if (orderRes.ok) {
+        const orderData = await orderRes.json();
+        if (Array.isArray(orderData?.orderDatas)) {
+          setOrders(orderData.orderDatas);
+        } else if (orderData?.orderDatas) {
+          setOrders([orderData.orderDatas]);
+        } else {
+          setOrders([]);
+        }
+      }
+    } catch (error) {
+      console.error("Failed to fetch profile data:", error);
+    } finally {
+      setIsLoading(false);
     }
-  } catch (error) {
-    console.log(error);
-  }
-};
-
-const getOrder = async (id: string) => {
-  try {
-    const res = await fetch("/api/order/user/" + id);
-    const data = await res.json();
-    if (data.orderDatas) {
-      console.log(data.orderDatas);
-      return data.orderDatas;
-    }
-  } catch (error) {
-    console.log(error);
-  }
-};
-
-const Page = () => {
-  const session = useSession();
-
-  const [user, setUser] = useState<any>();
-  const [order, setOrder] = useState<any>();
-  const [userProfile, setUserProfile] = useState<any>();
-
-  const userSafe: IUserSession = session?.data?.user ?? {};
-
-  useEffect(() => {
-    getUser(session.data?.user?.id ?? "").then((res) => setUserProfile(res));
-    getOrder(session.data?.user?.id ?? "").then((res) => setOrder(res));
   }, []);
 
-  return (
-    <section className="mt-5 px-5 profile gap-5">
-      <div className="mb-10">
-        <div className="mt-2">
-          <SectionHeaders mainHeader={"Profile"} subHeader={""} />
-        </div>
-        <div className="w-max">
-          <form className="grid grid-rows my-5 w-[500px]">
-            <label typeof="Person" className="mb-2">
-              Full Name
-            </label>
-            <h3 className="mb-2">{userProfile?.name}</h3>
-            <label typeof="Email" className="mb-2">
-              Email
-            </label>
-            <h3 className="mb-2 italic">{userProfile?.email}</h3>
-            <label typeof="Phone" className="mb-2">
-              Phone Number
-            </label>
-            <h3 className="mb-2">{userProfile?.phone}</h3>
-            <label typeof="Address" className="mb-2">
-              Address
-            </label>
-            <h3 className="mb-2">{userProfile?.address}</h3>
-          </form>
-          <button
-            type="button"
-            className="btn btn-primary btn-outline justify-self-end"
-            onClick={() =>
-              (
-                document?.getElementById("edit_user_modal") as HTMLDialogElement
-              )?.showModal()
-            }
-          >
-            Edit Profile
-          </button>
-        </div>
-      </div>
-      {userSafe.role == "klien" && (
-        <>
-          <div className="bg-primary"></div>
-          <div className="text-right max-w ">
-            <div className="mt-2 w-[500px]">
-              <SectionHeaders mainHeader={"Order"} subHeader={""} />
-            </div>
-            <div className="w-max">
-              <form className="grid grid-rows my-5 w-[500px]">
-                <label typeof="Person" className="mb-2">
-                  Package Name
-                </label>
-                <h3 className="mb-2">{order?.package?.name}</h3>
-                <div>
-                  <label typeof="Total" className="mb-2">
-                    Total
-                  </label>
-                  <h3 className="mb-2">{rupiah(order?.totalPrice)}</h3>
-                </div>
-                <div>
-                  <label typeof="Date" className="mb-2">
-                    Date
-                  </label>
+  useEffect(() => {
+    if (status === "authenticated" && userId) {
+      fetchProfileData(userId);
+    } else if (status === "unauthenticated") {
+      setIsLoading(false);
+    }
+  }, [status, userId, fetchProfileData]);
 
-                  <h3 className="mb-2">
-                    {new Date(order?.time).toLocaleDateString()}
-                  </h3>
-                </div>
-                <label typeof="Status" className="mb-2">
-                  Status
-                </label>
-                <div className="w-full flex justify-end">
-                  <h3
-                    className={
-                      order?.status == "Decline"
-                        ? "badge badge-error text-white text-md font-semibold my-auto"
-                        : order?.status == "Requested"
-                        ? "badge badge-warning text-white text-md font-semibold my-auto"
-                        : "badge badge-success text-white text-md font-semibold my-auto"
-                    }
-                  >
-                    {order?.status}
-                  </h3>
-                </div>
-                <div className="flex justify-end my-3">
-                  <Link
-                    href={"/order/" + order?._id}
-                    className="btn btn-outline btn-primary w-fit"
-                  >
-                    Order Details
-                  </Link>
-                </div>
-              </form>
-            </div>
+  const getStatusBadgeClass = (orderStatus?: string) => {
+    const normalized = orderStatus?.toLowerCase() || "";
+    if (normalized === "decline" || normalized === "rejected" || normalized === "cancelled") {
+      return "badge badge-error text-white font-semibold";
+    }
+    if (normalized === "requested" || normalized === "pending") {
+      return "badge badge-warning text-white font-semibold";
+    }
+    return "badge badge-success text-white font-semibold";
+  };
+
+  if (isLoading) {
+    return (
+      <div className="flex justify-center items-center py-20 text-gray-500 text-sm">
+        Memuat data profil...
+      </div>
+    );
+  }
+
+  return (
+    <section className="max-w-5xl mx-auto px-4 sm:px-6 py-8">
+      <div
+        className={`grid grid-cols-1 ${
+          userSafe.role === "klien" ? "lg:grid-cols-2" : "max-w-xl mx-auto"
+        } gap-8 items-start`}
+      >
+        {/* Kartu Profil Pengguna */}
+        <div className="bg-white p-6 sm:p-8 rounded-2xl border border-gray-100 shadow-sm">
+          <div className="mb-6 border-b border-gray-100 pb-4">
+            <SectionHeaders mainHeader="Profile" subHeader="Account Details" />
           </div>
-        </>
-      )}
-      {userProfile && (
+
+          <dl className="space-y-4 text-sm">
+            <div>
+              <dt className="text-xs font-semibold uppercase tracking-wider text-gray-400">
+                Full Name
+              </dt>
+              <dd className="mt-1 text-base font-medium text-gray-900">
+                {userProfile?.name || "-"}
+              </dd>
+            </div>
+
+            <div>
+              <dt className="text-xs font-semibold uppercase tracking-wider text-gray-400">
+                Email
+              </dt>
+              <dd className="mt-1 text-base text-gray-700 italic">
+                {userProfile?.email || "-"}
+              </dd>
+            </div>
+
+            <div>
+              <dt className="text-xs font-semibold uppercase tracking-wider text-gray-400">
+                Phone Number
+              </dt>
+              <dd className="mt-1 text-base text-gray-800">
+                {userProfile?.phone || "Belum diisi"}
+              </dd>
+            </div>
+
+            <div>
+              <dt className="text-xs font-semibold uppercase tracking-wider text-gray-400">
+                Address
+              </dt>
+              <dd className="mt-1 text-base text-gray-800 leading-relaxed">
+                {userProfile?.address || "Belum diisi"}
+              </dd>
+            </div>
+          </dl>
+
+          <div className="mt-8 pt-4 border-t border-gray-100 flex justify-end">
+            <button
+              type="button"
+              className="btn btn-primary btn-outline rounded-xl"
+              onClick={() =>
+                (
+                  document?.getElementById("edit_user_modal") as HTMLDialogElement
+                )?.showModal()
+              }
+            >
+              Edit Profile
+            </button>
+          </div>
+        </div>
+
+        {/* Kartu Riwayat Pesanan (Khusus Role Klien) */}
+        {userSafe.role === "klien" && (
+          <div className="bg-white p-6 sm:p-8 rounded-2xl border border-gray-100 shadow-sm">
+            <div className="mb-6 border-b border-gray-100 pb-4">
+              <SectionHeaders mainHeader="My Orders" subHeader="Booking History" />
+            </div>
+
+            {orders.length === 0 ? (
+              <div className="text-center py-10 space-y-3">
+                <p className="text-sm text-gray-500">
+                  Anda belum memiliki riwayat pemesanan paket.
+                </p>
+                <Link
+                  href="/package"
+                  className="inline-block btn btn-sm btn-primary rounded-xl"
+                >
+                  Jelajahi Paket
+                </Link>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {orders.map((item) => (
+                  <div
+                    key={item._id}
+                    className="p-4 rounded-xl border border-gray-100 bg-gray-50/50 space-y-3"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="text-xs text-gray-400 uppercase font-semibold">
+                          Package Name
+                        </p>
+                        <h3 className="font-bold text-gray-900 text-base">
+                          {item?.package?.name || "Custom Package"}
+                        </h3>
+                      </div>
+                      <span className={getStatusBadgeClass(item?.status)}>
+                        {item?.status || "Requested"}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 text-sm pt-2 border-t border-gray-100">
+                      <div>
+                        <p className="text-xs text-gray-400">Total Price</p>
+                        <p className="font-semibold text-gray-800">
+                          {typeof item?.totalPrice === "number"
+                            ? rupiah(item.totalPrice)
+                            : item?.totalPrice || "-"}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-xs text-gray-400">Event Date</p>
+                        <p className="font-medium text-gray-800">
+                          {item?.time
+                            ? new Date(item.time).toLocaleDateString("id-ID", {
+                                day: "numeric",
+                                month: "short",
+                                year: "numeric",
+                              })
+                            : "-"}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex justify-end pt-1">
+                      <Link
+                        href={`/order/${item._id}`}
+                        className="btn btn-sm btn-outline btn-primary rounded-lg"
+                      >
+                        Order Details
+                      </Link>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {userProfile && userId && (
         <EditProfileModal
           data={userProfile}
-          success={() =>
-            getUser(session.data?.user?.id ?? "").then((res) =>
-              setUserProfile(res)
-            )
-          }
+          success={() => fetchProfileData(userId)}
         />
       )}
     </section>
   );
-};
-
-export default Page;
+}

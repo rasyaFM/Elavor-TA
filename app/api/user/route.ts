@@ -2,154 +2,136 @@ import connectMongoDB from "@/lib/mongodb";
 import User from "@/models/user";
 import { genSaltSync, hashSync } from "bcrypt-ts";
 import { NextRequest } from "next/server";
+import { auth } from "auth";
 
 const hashPass = (password: string) => {
   const salt = genSaltSync(10);
-  const hash = hashSync(password, salt);
-  return hash;
+  return hashSync(password, salt);
 };
 
 export async function POST(request: Request) {
   try {
     const formData = await request.formData();
 
-    const name = formData.get("name");
-    const email = formData.get("email");
-    const password = formData.get("password");
-    const address = formData.get("address") ?? undefined;
-    const phone = formData.get("phone") ?? undefined;
-    const image = formData.get("image") ?? undefined;
-    const role = formData.get("role") ?? "client";
+    const name = formData.get("name")?.toString();
+    const email = formData.get("email")?.toString();
+    const password = formData.get("password")?.toString();
+    const address = formData.get("address")?.toString() || undefined;
+    const phone = formData.get("phone")?.toString() || undefined;
+    const image = formData.get("image")?.toString() || undefined;
 
-    if (!name || !email || !password)
+    if (!name || !email || !password) {
       return Response.json(
-        { message: "name, email, and password required" },
+        { message: "Name, email, and password are required" },
         { status: 400 }
       );
-
-    const hash = hashPass(password as string);
+    }
 
     await connectMongoDB();
 
-    const emailValidation = await User.findOne({ email: email });
-    if (emailValidation)
+    const normalizedEmail = email.toLowerCase().trim();
+    const existingUser = await User.findOne({ email: normalizedEmail });
+    if (existingUser) {
       return Response.json(
         { message: "Email is already registered" },
         { status: 400 }
       );
+    }
 
     const data = await User.create({
-      name,
-      email,
-      password: hash,
-      role,
+      name: name.trim(),
+      email: normalizedEmail,
+      password: hashPass(password),
+      role: "klien",
       address,
       phone,
       image,
     });
 
-    const dataToken = {
-      _id: data._id,
-      name: data.name,
-      email: data.email,
-      role: data.role,
-    };
-
     return Response.json(
-      { message: "Success created new user", data: dataToken },
+      {
+        message: "Success created new user",
+        data: {
+          _id: data._id,
+          name: data.name,
+          email: data.email,
+          role: data.role,
+        },
+      },
       { status: 201 }
     );
   } catch (error) {
-    if (error instanceof Error) {
-      return Response.json(
-        { message: "Error", error: error.message },
-        { status: 500 }
-      );
-    }
-    return Response.json({ message: "Error", error }, { status: 500 });
+    const message = error instanceof Error ? error.message : "Unknown error";
+    return Response.json({ message: "Error", error: message }, { status: 500 });
   }
 }
 
 export async function GET(request: NextRequest) {
-  const authToken = (request.headers.get("authorization") ?? "")
-    .split("Bearer ")
-    .at(1);
+  try {
+    const session = await auth();
+    const currentUser = session?.user as { role?: string } | undefined;
 
-  const searchParams = request.nextUrl.searchParams;
-  if (authToken) {
-    try {
-      const page = parseInt(searchParams.get("page") as string);
-      const limit = parseInt(searchParams.get("limit") as string);
+    if (!session || currentUser?.role !== "admin") {
+      return Response.json({ message: "Forbidden: Admin only" }, { status: 403 });
+    }
 
-      //   const dataUser = jwt.verify(authToken, process.env.TOKENKEY);
-      if (true) {
-        await connectMongoDB();
+    const searchParams = request.nextUrl.searchParams;
+    const page = parseInt(searchParams.get("page") || "0", 10);
+    const limit = parseInt(searchParams.get("limit") || "0", 10);
 
-        if (page && limit) {
-          const startIndex = (page - 1) * limit;
-          const endIndex = page * limit;
-          const totalRecords = await User.countDocuments();
-          let next = undefined;
-          if (endIndex < totalRecords) {
-            next = {
-              page: page + 1,
-              limit: limit,
-            };
-          }
-          let previous = undefined;
-          if (startIndex > 0 && startIndex <= totalRecords) {
-            previous = {
-              page: page - 1,
-              limit: limit,
-            };
-          }
+    await connectMongoDB();
 
-          const allUser = await User.find().limit(limit).skip(startIndex);
-          return Response.json({
-            next,
-            previous,
-            totalRecords,
-            userDatas: allUser,
-          });
-        } else {
-          const allUser = await User.find();
-          return Response.json({ userDatas: allUser });
-        }
-      }
-    } catch (error) {
-      return new Response("401 Unauthorized", {
-        status: 401,
+    if (page > 0 && limit > 0) {
+      const startIndex = (page - 1) * limit;
+      const totalRecords = await User.countDocuments();
+
+      const next =
+        page * limit < totalRecords ? { page: page + 1, limit } : undefined;
+      const previous =
+        startIndex > 0 && startIndex <= totalRecords
+          ? { page: page - 1, limit }
+          : undefined;
+
+      const allUser = await User.find().limit(limit).skip(startIndex).lean();
+      return Response.json({
+        next,
+        previous,
+        totalRecords,
+        userDatas: allUser,
       });
     }
+
+    const allUser = await User.find().lean();
+    return Response.json({ userDatas: allUser });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Unauthorized";
+    return Response.json({ message }, { status: 500 });
   }
-  return new Response("Users API's, All Good", {
-    status: 200,
-    headers: {
-      "Access-Control-Allow-Origin": "*",
-      "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type, Authorization",
-    },
-  });
 }
 
 export async function DELETE(request: NextRequest) {
   try {
+    const session = await auth();
+    const currentUser = session?.user as { role?: string } | undefined;
+
+    if (!session || currentUser?.role !== "admin") {
+      return Response.json({ message: "Forbidden: Admin only" }, { status: 403 });
+    }
+
     const { _id } = await request.json();
-    if (!_id)
+    if (!_id) {
       return Response.json({ message: "_id required" }, { status: 400 });
+    }
+
     await connectMongoDB();
     const status = await User.deleteOne({ _id });
+
     return Response.json(
       { message: "Success delete user", status },
-      { status: 201 }
+      { status: 200 }
     );
   } catch (error) {
-    if (error instanceof Error) {
-      return Response.json(
-        { message: "Error", error: error.message },
-        { status: 500 }
-      );
-    }
-    return Response.json({ message: "Error", error }, { status: 500 });
+    const message = error instanceof Error ? error.message : "Unknown error";
+    return Response.json({ message: "Error", error: message }, { status: 500 });
   }
 }

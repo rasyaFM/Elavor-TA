@@ -1,96 +1,115 @@
 import connectMongoDB from "@/lib/mongodb";
 import User from "@/models/user";
 import { genSaltSync, hashSync } from "bcrypt-ts";
+import { auth } from "auth";
 
 const hashPass = (password: string) => {
   const salt = genSaltSync(10);
-  const hash = hashSync(password, salt);
-  return hash;
+  return hashSync(password, salt);
 };
 
 export async function POST(request: Request) {
   try {
-    let { name, email, password, role } = await request.json();
-    if (!role) {
-      role = "klien";
-    }
+    const { name, email, password } = await request.json();
 
-    if (!name || !email || !password)
+    if (!name || !email || !password) {
       return Response.json(
-        { message: "name, email, and password required" },
+        { message: "Name, email, and password are required" },
         { status: 400 }
       );
+    }
 
-    const hash = hashPass(password as string);
+    if (password.length < 6) {
+      return Response.json(
+        { message: "Password must be at least 6 characters" },
+        { status: 400 }
+      );
+    }
 
     await connectMongoDB();
 
-    const emailValidation = await User.findOne({ email: email });
-    if (emailValidation)
+    const normalizedEmail = email.toLowerCase().trim();
+    const existingUser = await User.findOne({ email: normalizedEmail });
+    if (existingUser) {
       return Response.json(
         { message: "Email is already registered" },
         { status: 400 }
       );
+    }
 
-    const data = await User.create({
-      name,
-      email,
-      password: hash,
-      role,
+    const newUser = await User.create({
+      name: name.trim(),
+      email: normalizedEmail,
+      password: hashPass(password),
+      role: "klien", // Dikunci agar user tidak bisa mendaftar langsung sebagai admin
     });
 
     return Response.json(
-      { message: "Success created new user", data },
+      {
+        message: "Success created new user",
+        data: {
+          _id: newUser._id,
+          name: newUser.name,
+          email: newUser.email,
+          role: newUser.role,
+        },
+      },
       { status: 201 }
     );
   } catch (error) {
-    if (error instanceof Error) {
-      return Response.json(
-        { message: "Error", error: error.message },
-        { status: 500 }
-      );
-    }
-    return Response.json({ message: "Error", error }, { status: 500 });
+    const message = error instanceof Error ? error.message : "Unknown error";
+    return Response.json({ message: "Error", error: message }, { status: 500 });
   }
 }
 
 export async function PUT(request: Request) {
   try {
-    let { name, email, password, role, address, phone, _id } =
+    const session = await auth();
+    if (!session?.user) {
+      return Response.json({ message: "Unauthorized" }, { status: 401 });
+    }
+
+    const { name, email, password, role, address, phone, _id } =
       await request.json();
 
-    let hash;
-    if (password) {
-      hash = hashPass(password as string);
+    const currentUser = session.user as { id?: string; role?: string };
+    const isAdmin = currentUser.role === "admin";
+    const isOwner = currentUser.id === _id;
+
+    if (!isAdmin && !isOwner) {
+      return Response.json({ message: "Forbidden" }, { status: 403 });
     }
 
-    if (!name || !email)
+    if (!name || !email || !_id) {
       return Response.json(
-        { message: "name, email, and password required" },
+        { message: "ID, name, and email are required" },
         { status: 400 }
       );
+    }
+
     await connectMongoDB();
 
-    const user = await User.findByIdAndUpdate(_id, {
-      name,
-      email,
-      role,
-      address: address ? address : undefined,
-      phone: phone ? phone : undefined,
-      password: hash ? hash : undefined,
+    const updateFields: Record<string, unknown> = {
+      name: name.trim(),
+      email: email.toLowerCase().trim(),
+    };
+
+    if (address !== undefined) updateFields.address = address;
+    if (phone !== undefined) updateFields.phone = phone;
+    if (password) updateFields.password = hashPass(password);
+    // Hanya admin yang diizinkan mengubah role user
+    if (isAdmin && role) updateFields.role = role;
+
+    const updatedUser = await User.findByIdAndUpdate(_id, updateFields, {
+      new: true,
     });
-    console.log(_id);
+
     return Response.json(
-      { message: "Success edit user", user },
-      { status: 201 }
+      { message: "Success edit user", user: updatedUser },
+      { status: 200 }
     );
   } catch (error) {
-    if (error instanceof Error) {
-      return Response.json(
-        { message: "Error", error: error.message },
-        { status: 500 }
-      );
-    }
-    return Response.json({ message: "Error", error }, { status: 500 });
+    const message = error instanceof Error ? error.message : "Unknown error";
+    return Response.json({ message: "Error", error: message }, { status: 500 });
   }
 }

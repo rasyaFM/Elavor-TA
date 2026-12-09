@@ -2,36 +2,65 @@
 
 import OrderDetails from "@/components/module/order/OrderDetails";
 import { useSession } from "next-auth/react";
-import { usePathname } from "next/navigation";
+import { useParams } from "next/navigation";
 import React, { useEffect, useState } from "react";
 
-const getData = async (id: string) => {
-  try {
-    const res = await fetch("/api/order/" + id);
-    const data = await res.json();
-    if (data.orderDatas) {
-      return data.orderDatas;
-    }
-  } catch (error) {
-    console.log(error);
-  }
-};
+export default function OrderDetailPage() {
+  const { data: session } = useSession();
+  const params = useParams<{ id: string }>();
+  const id = params?.id;
 
-const Page = () => {
-  const session = useSession();
-  const path = usePathname();
-  const id = path.split("/")[2];
-  const [datas, setDatas] = useState();
+  const [orderData, setOrderData] = useState<any>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState("");
 
   useEffect(() => {
-    getData(id).then((res) => setDatas(res));
-  }, []);
+    if (!id) return;
+
+    const fetchOrderDetail = async () => {
+      setIsLoading(true);
+      setErrorMessage("");
+      try {
+        const res = await fetch(`/api/order/${id}`);
+        if (!res.ok) {
+          throw new Error("Gagal memuat detail pesanan.");
+        }
+        const data = await res.json();
+        if (data?.orderDatas) {
+          setOrderData(data.orderDatas);
+        } else {
+          setErrorMessage("Data pesanan tidak ditemukan.");
+        }
+      } catch (error) {
+        console.error("Fetch order detail error:", error);
+        setErrorMessage(
+          error instanceof Error ? error.message : "Terjadi kesalahan sistem."
+        );
+      } finally {
+        setIsLoading(false);
+      }
+    };
+
+    fetchOrderDetail();
+  }, [id]);
 
   return (
-    <div className="mx-20">
-      {datas && <OrderDetails userInfo={session.data?.user} data={datas} />}
+    <div className="max-w-4xl mx-auto px-4 sm:px-6 py-6">
+      {isLoading && (
+        <div className="flex justify-center items-center py-20 text-gray-500 text-sm">
+          Memuat detail pesanan...
+        </div>
+      )}
+
+      {!isLoading && errorMessage && (
+        <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-red-600 text-center text-sm">
+          {errorMessage}
+        </div>
+      )}
+
+      {!isLoading && !errorMessage && orderData && (
+        <OrderDetails userInfo={session?.user} data={orderData} />
+      )}
     </div>
   );
-};
-
-export default Page;
+}

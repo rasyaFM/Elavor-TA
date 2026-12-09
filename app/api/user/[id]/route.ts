@@ -1,29 +1,44 @@
 import connectMongoDB from "@/lib/mongodb";
 import User from "@/models/user";
-import { NextApiRequest, NextApiResponse } from "next";
+import { NextRequest } from "next/server";
+import { auth } from "auth";
+import mongoose from "mongoose";
 
 export async function GET(
-  request: NextApiRequest,
-  { params }: { params: { id: string } },
-  response: NextApiResponse
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> | { id: string } }
 ) {
-  const { id } = params;
   try {
+    const session = await auth();
+    if (!session?.user) {
+      return Response.json({ message: "Unauthorized" }, { status: 401 });
+    }
+
+    const resolvedParams = await Promise.resolve(params);
+    const { id } = resolvedParams;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return Response.json({ message: "Invalid user ID" }, { status: 400 });
+    }
+
+    const currentUser = session.user as { id?: string; role?: string };
+    const isAdmin = currentUser.role === "admin";
+    const isOwner = currentUser.id === id;
+
+    if (!isAdmin && !isOwner) {
+      return Response.json({ message: "Forbidden" }, { status: 403 });
+    }
+
     await connectMongoDB();
-    const result = await User.findOne({ _id: id });
-    if (result) {
-      return Response.json({ user: result });
+    const result = await User.findById(id).lean();
+
+    if (!result) {
+      return Response.json({ message: "User not found" }, { status: 404 });
     }
-    return Response.json("Data Not Found", {
-      status: 400,
-    });
+
+    return Response.json({ user: result }, { status: 200 });
   } catch (error) {
-    if (error instanceof Error) {
-      return Response.json(
-        { message: "Error", error: error.message },
-        { status: 500 }
-      );
-    }
-    return Response.json({ message: "Error", error }, { status: 500 });
+    const message = error instanceof Error ? error.message : "Server error";
+    return Response.json({ message: "Error", error: message }, { status: 500 });
   }
 }

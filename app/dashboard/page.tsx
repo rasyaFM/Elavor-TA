@@ -1,18 +1,21 @@
-"use client";
-
-import { useSession } from "next-auth/react";
+import { auth } from "@/auth";
 import { redirect } from "next/navigation";
 
-const Page = () => {
-  const { data: session } = useSession();
-  const user: IUserSession = session?.user ?? {};
+export default async function DashboardPage() {
+  const session = await auth();
+  const user = session?.user as IUserSession | undefined;
 
-  if (user.role == "admin") {
+  if (!user) {
+    redirect("/login?callbackUrl=/dashboard");
+  }
+
+  if (user.role === "admin") {
     redirect("/dashboard/user");
-  } else if (user.role == "organizer") {
+  }
+
+  if (user.role === "organizer") {
     redirect("/dashboard/package");
   }
-  redirect("/");
-};
 
-export default Page;
+  redirect("/");
+}

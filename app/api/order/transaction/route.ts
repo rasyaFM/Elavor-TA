@@ -1,47 +1,65 @@
 import connectMongoDB from "@/lib/mongodb";
 import Order from "@/models/order";
-import { redirect } from "next/navigation";
-import { NextRequest } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
+import mongoose from "mongoose";
 
 export async function GET(request: NextRequest) {
+  const origin = request.nextUrl.origin;
   const searchParams = request.nextUrl.searchParams;
-  const idCombination = searchParams.get("order_id") as string;
-  const status = searchParams.get("transaction_status") as string;
+  const idCombination = searchParams.get("order_id");
+  const status = searchParams.get("transaction_status");
 
-  const Id = idCombination.split("_")[0];
+  if (!idCombination || !idCombination.includes("_")) {
+    return NextResponse.redirect(new URL("/profile", origin));
+  }
+
+  const [orderId, txNumberStr] = idCombination.split("_");
+  const transactionId = parseInt(txNumberStr, 10);
+
+  if (!mongoose.Types.ObjectId.isValid(orderId) || isNaN(transactionId)) {
+    return NextResponse.redirect(new URL("/profile", origin));
+  }
+
   try {
-    if (idCombination && status == "settlement") {
-      const transactionId = parseInt(idCombination.split("_")[1]);
+    const isSuccessPayment = status === "settlement" || status === "capture";
 
+    if (isSuccessPayment) {
       await connectMongoDB();
 
-      const orderDetail = await Order.findById(Id);
-
+      const orderDetail = await Order.findById(orderId);
       if (!orderDetail) {
-        return Response.json({ error: "id Not found" });
+        return NextResponse.redirect(new URL("/profile", origin));
       }
 
-      const transaction = orderDetail.transaction;
+      const updatedTransactions = [...orderDetail.transaction];
+      const txIndex = updatedTransactions.findIndex(
+        (tx) => Number(tx.id) === transactionId
+      );
 
-      transaction[transactionId - 1] = {
-        ...transaction[transactionId - 1],
-        status: "Paid",
-        paymentTime: new Date(),
-      };
-
-      const putOrder = await Order.findByIdAndUpdate(Id, { transaction });
-      if (putOrder) {
-        return Response.redirect("https://elavor.vercel.app/order/" + Id);
-      } else {
-        return Response.json({ error: "Try Again" });
+      if (txIndex !== -1) {
+        updatedTransactions[txIndex] = {
+          ...updatedTransactions[txIndex],
+          status: "Paid",
+          paymentTime: new Date(),
+        };
       }
-    } else {
-      return Response.redirect("https://elavor.vercel.app/order/" + Id);
+
+      // Cek apakah semua termin pembayaran sudah lunas
+      const isAllPaid =
+        updatedTransactions.length > 0 &&
+        updatedTransactions.every((tx) => tx.status === "Paid");
+
+      await Order.findByIdAndUpdate(orderId, {
+        $set: {
+          transaction: updatedTransactions,
+          ...(isAllPaid ? { status: "Paid" } : {}),
+        },
+      });
     }
+
+    return NextResponse.redirect(new URL(`/order/${orderId}`, origin));
   } catch (error) {
-    console.log(error);
-    return new Response("401 Unauthorized", {
-      status: 401,
-    });
+    console.error("Transaction callback error:", error);
+    return NextResponse.redirect(new URL(`/order/${orderId}`, origin));
   }
 }

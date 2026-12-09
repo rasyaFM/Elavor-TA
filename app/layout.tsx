@@ -9,8 +9,12 @@ import { SessionProvider } from "next-auth/react";
 const inter = Inter({ subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "ELAVOR",
-  description: "Entire Leads All Event Organizer",
+  title: {
+    default: "ELAVOR — Marketplace Event Organizer",
+    template: "%s | ELAVOR",
+  },
+  description:
+    "Entire Leads All Event Organizer. Temukan dan kustomisasi paket Event Organizer terbaik dengan add-ons fleksibel.",
 };
 
 export default async function RootLayout({
@@ -19,15 +23,17 @@ export default async function RootLayout({
   const session = await auth();
 
   return (
-    <html lang="en">
-      <body className={inter.className}>
-        <div className="background flex flex-col justify-between w-full h-full min-h-screen">
-          <Header />
-          <main className="flex-auto w-full max-w-6xl p-6 mx-auto">
-            <SessionProvider session={session}>{children}</SessionProvider>
-          </main>
-          <Footer />
-        </div>
+    <html lang="id">
+      <body className={`${inter.className} antialiased text-gray-900`}>
+        <SessionProvider session={session}>
+          <div className="background flex flex-col min-h-screen w-full">
+            <Header />
+            <main className="flex-1 w-full max-w-6xl px-4 sm:px-6 py-6 mx-auto">
+              {children}
+            </main>
+            <Footer />
+          </div>
+        </SessionProvider>
       </body>
     </html>
   );

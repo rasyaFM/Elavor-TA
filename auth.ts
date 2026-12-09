@@ -1,67 +1,36 @@
 import NextAuth from "next-auth";
-import Google from "next-auth/providers/google";
-import CredentialsProvider from "next-auth/providers/credentials";
+import { authConfig } from "./auth.config";
+import connectMongoDB from "@/lib/mongodb";
+import User from "@/models/user";
 
-import type { NextAuthConfig } from "next-auth";
-
-export const config = {
-  theme: {
-    logo: "/elavor.png",
-  },
-  providers: [
-    CredentialsProvider({
-      name: "email",
-      credentials: {
-        email: {
-          label: "Email",
-          type: "email",
-        },
-        password: { label: "Password", type: "password" },
-      },
-      async authorize(credentials, req) {
-        const { email, password } = credentials;
-        try {
-          const result = await fetch(
-            "https://elavor.vercel.app/api/user/verify",
-            {
-              headers: {
-                Accept: "application/json",
-                "Content-Type": "application/json",
-              },
-              method: "POST",
-              body: JSON.stringify({ email, password }),
-            }
-          );
-          if (result.ok) {
-            const json = await result.json();
-            return json;
-          } else {
-            return null;
-          }
-        } catch (error) {
-          return null;
-        }
-      },
-    }),
-    Google,
-  ],
-
+export const { handlers, auth, signIn, signOut } = NextAuth({
+  ...authConfig,
   callbacks: {
-    jwt({ token, user }) {
-      if (user) {
-        token.role = (user as IUserSession).role;
-        token.id = (user as IUserSession)._id;
+    ...authConfig.callbacks,
+    async signIn({ user, account }) {
+      if (account?.provider === "google" && user.email) {
+        try {
+          await connectMongoDB();
+          let existingUser = await User.findOne({ email: user.email });
+
+          if (!existingUser) {
+            existingUser = await User.create({
+              name: user.name || "Google User",
+              email: user.email,
+              password: `google-oauth-${crypto.randomUUID()}`,
+              image: user.image || "",
+              role: "klien",
+            });
+          }
+
+          (user as IUserSession)._id = existingUser._id.toString();
+          (user as IUserSession).role = existingUser.role;
+        } catch (error) {
+          console.error("Google signIn DB error:", error);
+          return false;
+        }
       }
-      return token;
-    },
-    session({ session, token }: any) {
-      if (session?.user) {
-        (session.user as IUserSession).role = token.role;
-        session.user.id = token.id;
-      }
-      return session;
+      return true;
     },
   },
-} satisfies NextAuthConfig;
-
-export const { handlers, auth, signIn, signOut } = NextAuth(config);
+});
