@@ -1,64 +1,8 @@
-"use client";
+import MakeOrder from "@/components/module/order/make/MakeOrder";
 
-import OrderForm from "@/components/module/package/id/OrderForm";
-import { useParams } from "next/navigation";
-import React, { useEffect, useState } from "react";
+export const metadata = { title: "Formulir Pemesanan" };
 
+// Halaman hanya memanggil komponen. Logika ada di components/module/order/make/MakeOrder.tsx
 export default function MakeOrderPage() {
-  const params = useParams<{ id: string }>();
-  const id = params?.id;
-
-  const [packageData, setPackageData] = useState<any>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [errorMessage, setErrorMessage] = useState("");
-
-  useEffect(() => {
-    if (!id) return;
-
-    const fetchPackageDetail = async () => {
-      setIsLoading(true);
-      setErrorMessage("");
-      try {
-        const res = await fetch(`/api/package/${id}`);
-        if (!res.ok) {
-          throw new Error("Gagal memuat detail paket.");
-        }
-        const data = await res.json();
-        if (data?.packageDatas) {
-          setPackageData(data.packageDatas);
-        } else {
-          setErrorMessage("Paket tidak ditemukan.");
-        }
-      } catch (error) {
-        console.error("Fetch package detail error:", error);
-        setErrorMessage(
-          error instanceof Error ? error.message : "Terjadi kesalahan sistem."
-        );
-      } finally {
-        setIsLoading(false);
-      }
-    };
-
-    fetchPackageDetail();
-  }, [id]);
-
-  return (
-    <div className="max-w-4xl mx-auto px-4 sm:px-6 py-6">
-      {isLoading && (
-        <div className="flex justify-center items-center py-20 text-gray-500 text-sm">
-          Memuat formulir pemesanan...
-        </div>
-      )}
-
-      {!isLoading && errorMessage && (
-        <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-red-600 text-center text-sm">
-          {errorMessage}
-        </div>
-      )}
-
-      {!isLoading && !errorMessage && packageData && (
-        <OrderForm data={packageData} />
-      )}
-    </div>
-  );
+  return <MakeOrder />;
 }

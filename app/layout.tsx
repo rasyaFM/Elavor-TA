@@ -1,12 +1,10 @@
 import "./globals.css";
-import type { Metadata } from "next";
-import { Inter } from "next/font/google";
+import type { Metadata, Viewport } from "next";
 import Footer from "@/components/footer";
 import Header from "@/components/header";
 import { auth } from "@/auth";
 import { SessionProvider } from "next-auth/react";
-
-const inter = Inter({ subsets: ["latin"] });
+import { fontBody, fontDisplay } from "@/lib/fonts";
 
 export const metadata: Metadata = {
   title: {
@@ -17,18 +15,25 @@ export const metadata: Metadata = {
     "Entire Leads All Event Organizer. Temukan dan kustomisasi paket Event Organizer terbaik dengan add-ons fleksibel.",
 };
 
+// Wajib untuk responsif di HP: tanpa ini browser mobile merender lebar desktop.
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  themeColor: "#040619",
+};
+
 export default async function RootLayout({
   children,
 }: React.PropsWithChildren) {
   const session = await auth();
 
   return (
-    <html lang="id">
-      <body className={`${inter.className} antialiased text-gray-900`}>
+    <html lang="id" className={`${fontBody.variable} ${fontDisplay.variable}`}>
+      <body>
         <SessionProvider session={session}>
-          <div className="background flex flex-col min-h-screen w-full">
+          <div className="flex min-h-screen w-full flex-col">
             <Header />
-            <main className="flex-1 w-full max-w-6xl px-4 sm:px-6 py-6 mx-auto">
+            <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8">
               {children}
             </main>
             <Footer />

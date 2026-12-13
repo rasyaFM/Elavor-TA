@@ -1,18 +1,14 @@
 import { auth } from "@/auth";
-import { MainNav } from "./main-nav";
+import HeaderShell from "./layout/header-shell";
 import UserButton from "./user-button";
-import { SessionProvider } from "next-auth/react";
 
+// Server component: ambil session, lalu serahkan tampilan ke HeaderShell (client)
 export default async function Header() {
   const session = await auth();
   return (
-    <header className="sticky flex justify-center border-b shadow-md bg-second dark:bg-third z-50 ">
-      <div className="flex items-center justify-between w-full h-16 max-w-7xl px-4 mx-auto sm:px-6">
-        <SessionProvider session={session}>
-          <MainNav />
-        </SessionProvider>
-        <UserButton />
-      </div>
-    </header>
+    <HeaderShell
+      role={session?.user ? (session.user as IUserSession).role ?? null : null}
+      userSlot={<UserButton />}
+    />
   );
 }

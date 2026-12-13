@@ -1,14 +1,19 @@
 import connectMongoDB from "@/lib/mongodb";
 import Package from "@/models/package";
-import { NextApiRequest, NextApiResponse } from "next";
+import mongoose from "mongoose";
+import { NextRequest } from "next/server";
 
 export async function GET(
-  request: NextApiRequest,
-  { params }: { params: { id: string } },
-  response: NextApiResponse
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
 ) {
-  const { id } = params;
+  // Next.js 15+/16: params adalah Promise dan WAJIB di-await.
+  // Sebelumnya `const { id } = params` menghasilkan id = undefined sehingga detail paket gagal dimuat.
+  const { id } = await params;
   try {
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return Response.json("Data Not Found", { status: 400 });
+    }
     await connectMongoDB();
     const result = await Package.findOne({ _id: id });
     if (result) {

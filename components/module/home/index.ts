@@ -1,0 +1,11 @@
+// Barrel export: app/page.tsx cukup mengimpor dari sini.
+export { default as HomeHero } from "./HomeHero";
+export { default as HomeIntro } from "./HomeIntro";
+export { default as HomeCategoryPromo } from "./HomeCategoryPromo";
+export { default as HomeMarquee } from "./HomeMarquee";
+export { default as HomeFeaturedPackages } from "./HomeFeaturedPackages";
+export { default as HomeWhy } from "./HomeWhy";
+export { default as HomeSpotlight } from "./HomeSpotlight";
+export { default as HomeSteps } from "./HomeSteps";
+export { default as HomeGallery } from "./HomeGallery";
+export { default as HomeRoleCta } from "./HomeRoleCta";

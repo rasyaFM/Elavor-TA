@@ -1,41 +1,80 @@
 import Image from "next/image"
 import CustomLink from "./custom-link"
-import { Copyright, CopyrightIcon } from "lucide-react"
+import { Instagram, Twitter, Youtube } from "lucide-react"
+
+const socials = [
+  { label: "Instagram", href: "#", Icon: Instagram }, // ISI: URL Instagram resmi
+  { label: "YouTube", href: "#", Icon: Youtube },     // ISI: URL YouTube resmi
+  { label: "Twitter / X", href: "#", Icon: Twitter }, // ISI: URL Twitter/X resmi
+]
 
 export default function Footer() {
   return (
-    <footer className=" bg-base-200">
-      <div className="footer p-10  text-base-content">
-        <aside>
-          <Image src="/elavor.png" width={50} height={50} alt="Elavor Logo" />
-          <p>ELAVOR Market Center<br/>Hive of Organizer Events since 2024</p>
-        </aside> 
-        <nav>
-          <h6 className="footer-title">Package</h6> 
-          <p className="footer-subtitle">Wedding</p>
-          <p className="footer-subtitle">Music Concert</p>
-          <p className="footer-subtitle">Branding</p>
-          <p className="footer-subtitle">Birthday</p>
-        </nav> 
-        <nav>
-          <h6 className="footer-title">Company</h6> 
-          <p className="footer-subtitle">About us</p>
-          <p className="footer-subtitle">Contact</p>
-        </nav> 
-        <nav>
-          <h6 className="footer-title">Social</h6> 
-          <div className="grid grid-flow-col gap-4 items-center">
-            <CustomLink href="/"><Image src={"/instagram.png"} height={24} width={24} alt="Instagram"/></CustomLink>
-            <CustomLink href="/"><Image src={"/youtube.png"} height={35} width={35} alt="Youtube"/></CustomLink>
-            <CustomLink href="/"><Image src={"/twitter.png"} height={25} width={25} alt="Twitter"/></CustomLink>
+    <footer className="pb-4 pt-10">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+      <div className="overflow-hidden rounded-4xl bg-ink text-canvas">
+        <div className="grid gap-10 p-8 sm:grid-cols-2 sm:p-12 lg:grid-cols-4">
+          <div className="max-w-xs">
+            <div className="flex items-center gap-2">
+              <span className="flex h-10 w-10 items-center justify-center rounded-full bg-canvas">
+                {/* ASSET: logo footer — sama dengan logo header, kotak 64×64px */}
+                <Image src="/elavor.png" alt="" width={26} height={26} />
+              </span>
+              <span className="font-display text-xl font-medium">Elavor</span>
+            </div>
+            <p className="mt-4 text-sm leading-relaxed text-canvas/70">
+              ELAVOR Market Center — sarang para Event Organizer sejak 2024.
+            </p>
           </div>
-        </nav>      
+
+          <nav aria-label="Footer: paket">
+            <h2 className="text-xs font-semibold uppercase tracking-[0.2em] text-gold">Jelajahi</h2>
+            <ul className="mt-4 space-y-3 text-sm text-canvas/80">
+              <li><CustomLink href="/package" className="hover:text-canvas">Semua Paket</CustomLink></li>
+              <li><CustomLink href="/#kenapa-elavor" className="hover:text-canvas">Kenapa Elavor</CustomLink></li>
+              <li><CustomLink href="/register" className="hover:text-canvas">Daftar Akun</CustomLink></li>
+            </ul>
+          </nav>
+
+          <nav aria-label="Footer: perusahaan">
+            <h2 className="text-xs font-semibold uppercase tracking-[0.2em] text-gold">Perusahaan</h2>
+            <ul className="mt-4 space-y-3 text-sm text-canvas/80">
+              <li><CustomLink href="/#kenapa-elavor" className="hover:text-canvas">Tentang Kami</CustomLink></li>
+              {/* ISI: tambahkan link Kontak (email/WhatsApp resmi) di sini */}
+            </ul>
+          </nav>
+
+          <div>
+            <h2 className="text-xs font-semibold uppercase tracking-[0.2em] text-gold">Ikuti Kami</h2>
+            <ul className="mt-4 flex gap-3">
+              {socials.map(({ label, href, Icon }) => (
+                <li key={label}>
+                  <CustomLink
+                    href={href}
+                    aria-label={label}
+                    className="flex h-10 w-10 items-center justify-center rounded-full border border-canvas/25 hover:bg-canvas hover:text-ink"
+                  >
+                    <Icon className="h-4 w-4" />
+                  </CustomLink>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+
+        {/* Wordmark besar dekoratif */}
+        <p
+          aria-hidden
+          className="select-none px-4 text-center font-display whitespace-nowrap text-[19vw] font-semibold leading-[0.8] tracking-tight text-canvas/10 sm:text-[18vw] lg:text-[15rem]"
+        >
+          ELAVOR
+        </p>
+
+        <p className="border-t border-canvas/10 px-8 py-5 text-center text-xs text-canvas/60 sm:px-12 sm:text-left">
+          © {new Date().getFullYear()} ELAVOR Inc. All rights reserved.
+        </p>
       </div>
-      <div className="flex items-center mb-5 justify-center text-center bg-base-200 text-[#737c99]" >
-        <CopyrightIcon  size={25} color="#737c99"/>
-        &nbsp; ELAVOR Inc. All rights reserved.<br/>
       </div>
     </footer>
-    
   )
 }

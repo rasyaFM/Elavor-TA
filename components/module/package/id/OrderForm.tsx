@@ -1,394 +1,262 @@
-import ImagePreview from "@/components/common/ImagePreview";
-import { rupiah } from "@/lib/utils";
-import React, { useEffect, useState } from "react";
-import "flatpickr/dist/themes/material_green.css";
-import Flatpickr from "react-flatpickr";
-import { PlusCircle } from "lucide-react";
+"use client";
+
+import AddonPicker from "@/components/module/order/make/AddonPicker";
+import BuyerForm from "@/components/module/order/make/BuyerForm";
+import CustomRequest from "@/components/module/order/make/CustomRequest";
+import OrderSummary from "@/components/module/order/make/OrderSummary";
+import PaymentTerms from "@/components/module/order/make/PaymentTerms";
+import type { TAddon, TBuyer, TBuyerErrors, TRequestItem } from "@/components/module/order/make/types";
+import FormField from "@/components/ui/form-field";
+import FormSection from "@/components/ui/form-section";
+import { Input } from "@/components/ui/input";
+import { ArrowLeft } from "lucide-react";
 import { useSession } from "next-auth/react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
+import React, { useEffect, useMemo, useState } from "react";
 
 type TProps = {
   data: any;
 };
 
+// Hanya pemilik akun/admin yang boleh GET /api/user/[id], dan itu cukup untuk mengisi profil sendiri.
 const getUser = async (id: string) => {
   try {
     const res = await fetch("/api/user/" + id);
+    if (!res.ok) return null;
     const data = await res.json();
-    if (data.user) {
-      return data.user;
-    }
+    return data.user ?? null;
   } catch (error) {
     console.log(error);
+    return null;
   }
 };
 
-const OrderForm = (props: TProps) => {
-  const session = useSession();
+const emptyBuyer: TBuyer = { address: "", phone: "", postalCode: "", city: "", country: "" };
+
+const OrderForm = ({ data }: Readonly<TProps>) => {
+  const { data: session } = useSession();
   const router = useRouter();
+  const sessionUser = session?.user as IUserSession | undefined;
 
-  let { image, name, userId, customItem, price } = props.data;
+  const basePrice = Number(data.price) || 0;
+  const addons: TAddon[] = useMemo(
+    () =>
+      (data.customItem ?? []).map((item: any, index: number) => ({
+        key: `addon-${index}`,
+        name: item.name,
+        price: Number(item.price) || 0,
+        description: item.description,
+      })),
+    [data.customItem]
+  );
 
-  const [date, setDate] = useState();
-  const [items, setItems] = useState(customItem);
-  const [cusItem, setCusItem] = useState<any[]>([]);
-
-  const [reqItem, setReqItem] = useState({ name: "", price: "" });
-
-  const [organizer, setOrganizer] = useState<any>();
-  const [userProfile, setUserProfile] = useState<any>();
-  const [profileForm, setProfileForm] = useState({
-    address: "",
-    phone: "",
-    postalCode: "",
-    city: "",
-    country: "",
-  });
-
+  const [date, setDate] = useState("");
+  const [minDate, setMinDate] = useState(""); // diisi di client agar tidak beda zona waktu dengan server
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [requests, setRequests] = useState<TRequestItem[]>([]);
+  const [buyer, setBuyer] = useState<TBuyer>(emptyBuyer);
   const [numberOfPayment, setNumberOfPayment] = useState(1);
+  const [userProfile, setUserProfile] = useState<any>(null);
+
+  const [errors, setErrors] = useState<TBuyerErrors>({});
+  const [submitError, setSubmitError] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
-    getUser(userId).then((res) => setOrganizer(res));
-    if (session.data) {
-      getUser(session.data?.user?.id ?? "").then((res) => setUserProfile(res));
-    }
+    const now = new Date();
+    setMinDate(new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10));
   }, []);
 
-  const createOrder = async () => {
-    if (
-      !profileForm.address ||
-      !profileForm.phone ||
-      !profileForm.postalCode ||
-      !profileForm.city ||
-      !profileForm.country ||
-      !date
-    ) {
-      return alert("All field required");
+  // Ambil profil akun sendiri (setelah session siap) dan isi field yang masih kosong
+  const sessionUserId = sessionUser?.id;
+  useEffect(() => {
+    if (!sessionUserId) return;
+    getUser(sessionUserId).then((profile) => {
+      if (!profile) return;
+      setUserProfile(profile);
+      setBuyer((prev) => ({
+        address: prev.address || profile.address || "",
+        phone: prev.phone || profile.phone || "",
+        postalCode: prev.postalCode || profile.postalCode || "",
+        city: prev.city || profile.city || "",
+        country: prev.country || profile.country || "",
+      }));
+    });
+  }, [sessionUserId]);
+
+  const selectedAddons = addons.filter((a) => selected.has(a.key));
+  const total = useMemo(
+    () =>
+      basePrice +
+      selectedAddons.reduce((sum, a) => sum + a.price, 0) +
+      requests.reduce((sum, r) => sum + r.price, 0),
+    [basePrice, selectedAddons, requests]
+  );
+
+  const toggleAddon = (key: string) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+
+  const addRequest = (name: string, price: number) =>
+    setRequests((prev) => [...prev, { id: Date.now(), name, price, request: true }]);
+
+  const removeRequest = (id: number) => setRequests((prev) => prev.filter((r) => r.id !== id));
+
+  const changeBuyer = (field: keyof TBuyer, value: string) => {
+    setBuyer((prev) => ({ ...prev, [field]: value }));
+    setErrors((prev) => ({ ...prev, [field]: undefined }));
+  };
+
+  const validate = (): TBuyerErrors => {
+    const next: TBuyerErrors = {};
+    if (!date) next.date = "Tanggal acara wajib dipilih.";
+    else if (minDate && date < minDate) next.date = "Tanggal tidak boleh di masa lalu.";
+    if (!buyer.address.trim()) next.address = "Alamat wajib diisi.";
+    if (!buyer.phone.trim()) next.phone = "No. telepon wajib diisi.";
+    else if (!/^[0-9+\-\s()]{8,20}$/.test(buyer.phone.trim())) next.phone = "Format nomor telepon tidak valid.";
+    if (!buyer.postalCode.trim()) next.postalCode = "Kode pos wajib diisi.";
+    if (!buyer.city.trim()) next.city = "Kota wajib diisi.";
+    if (!buyer.country.trim()) next.country = "Negara wajib diisi.";
+    return next;
+  };
+
+  const createOrder = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isSubmitting) return;
+    setSubmitError("");
+
+    const found = validate();
+    setErrors(found);
+    const firstInvalid = (["date", "address", "phone", "postalCode", "city", "country"] as const).find((k) => found[k]);
+    if (firstInvalid) {
+      document.getElementById(firstInvalid === "date" ? "event-date" : firstInvalid)?.focus();
+      return;
     }
-    const profile = {
-      id: userProfile._id,
-      name: userProfile.name,
-      email: userProfile.email,
-      ...profileForm,
-    };
-    const totalPrice =
-      price +
-      cusItem
-        .map((item: any) => item.price)
-        .reduce((partialSum, a) => partialSum + a, 0);
 
-    const packages = {
-      id: props.data._id,
-      name: props.data.name,
-      price: props.data.price,
-      category: props.data.category.name,
-      organizerId: props.data.userId,
-      image: props.data.image,
-    };
+    const profileId = userProfile?._id ?? sessionUser?.id;
+    if (!profileId) {
+      return setSubmitError("Sesi Anda tidak valid. Silakan masuk kembali.");
+    }
 
-    const data = {
-      profile,
-      packages,
-      time: date,
-      totalPrice,
-      organizerId: organizer._id,
-      customItem: cusItem,
+    const payload = {
+      profile: {
+        id: profileId,
+        name: userProfile?.name ?? sessionUser?.name,
+        email: userProfile?.email ?? sessionUser?.email,
+        ...buyer,
+      },
+      packages: {
+        id: data._id,
+        name: data.name,
+        price: data.price,
+        category: data.category?.name,
+        organizerId: data.userId,
+        image: data.image,
+      },
+      // Tanggal dikirim sebagai ISO string tunggal (sebelumnya array dari flatpickr)
+      time: new Date(`${date}T12:00:00`).toISOString(),
+      totalPrice: total,
+      // Sebelumnya memakai organizer._id dari /api/user/[id] yang ditolak (403) untuk klien → form crash.
+      organizerId: data.userId,
+      customItem: [
+        ...selectedAddons.map((a, i) => ({ id: i + 1, name: a.name, price: a.price })),
+        ...requests.map((r) => ({ id: r.id, name: r.name, price: r.price, request: true })),
+      ],
       numberOfPayment,
     };
-    const postOrder = await fetch("/api/order", {
-      method: "POST",
-      body: JSON.stringify(data),
-      headers: { "Content-Type": "application/json" },
-    });
-    if (postOrder.ok) {
-      const json = await postOrder.json();
-      console.log(json);
-      const orderId = json.data._id;
-      router.push(`/order/${orderId}`);
-    } else {
-      const json = await postOrder.json();
-      alert(json.message);
+
+    setIsSubmitting(true);
+    try {
+      const res = await fetch("/api/order", {
+        method: "POST",
+        body: JSON.stringify(payload),
+        headers: { "Content-Type": "application/json" },
+      });
+      const json = await res.json().catch(() => null);
+      if (res.status === 401) {
+        // Sesi berakhir / belum login: arahkan ke login lalu kembali ke form ini
+        router.push(`/login?callbackUrl=${encodeURIComponent(`/make-order/${data._id}`)}`);
+        return;
+      }
+      if (!res.ok) {
+        throw new Error(
+          res.status === 403
+            ? json?.message || "Akun Anda tidak diizinkan membuat pesanan."
+            : json?.message || "Gagal membuat pesanan. Coba lagi."
+        );
+      }
+      router.push(`/order/${json.data._id}`);
+    } catch (error) {
+      setSubmitError(error instanceof Error ? error.message : "Terjadi kesalahan sistem.");
+      setIsSubmitting(false);
     }
   };
 
   return (
-    <div className="overflow-x-hidden">
-      <h3 className="text-center font-bold text-2xl">Order Form</h3>
-      <div className="flex justify-between">
-        <div className="flex flex-col gap-2 w-[50%]">
-          <h3 className="text-xl text-center font-semibold">Package Details</h3>
-          <div className="flex gap-3">
-            <ImagePreview
-              source={image}
-              common
-              style={{
-                width: "80px",
-                height: "80px",
-                objectFit: "cover",
-                objectPosition: "50% 100%",
-                borderRadius: "16px",
-              }}
-            />
-            <div className="w-fit flex flex-col justify-center">
-              <h3 className="text-lg font-bold ">{name}</h3>
-              <h3 className="text-md font-semibold">
-                Organizer: {organizer?.name}
-              </h3>
-              <h3 className="text-md font-semibold">
-                Base Price: {rupiah(price)}
-              </h3>
-            </div>
-          </div>
-          <div className="flex gap-3">
-            <h3 className="text-md font-semibold">Booking for date :</h3>
-            <Flatpickr
-              options={{
-                minDate: new Date(),
-                mode: "single",
-              }}
-              value={date}
-              onChange={(date: any) => {
-                setDate(date);
-              }}
-              placeholder="Select Date"
-              style={{
-                border: "1px solid ",
-                paddingLeft: "5px",
-                borderRadius: "5px",
-                maxWidth: "110px",
-              }}
-            />
-          </div>
-          <div className="flex flex-col">
-            {items.length > 0 && (
-              <h3 className="text-md font-semibold">Optional Custom Item :</h3>
-            )}
-            <div className="flex flex-col justify-between w-[80%]">
-              {items.map((item: any) => (
-                <div
-                  key={item.id}
-                  className="flex gap-3 items-center justify-between"
-                >
-                  <h3>{item.name}</h3>
-                  <h3>{rupiah(item.price)}</h3>
-                  <PlusCircle
-                    size={18}
-                    className="hover:cursor-pointer"
-                    onClick={() => {
-                      setCusItem((prev: any) => {
-                        if (prev.length) {
-                          return [...prev, item];
-                        }
-                        return [item];
-                      });
-                      setItems((prev: any) =>
-                        prev.filter((i: any) => i.id != item.id)
-                      );
-                    }}
-                  />
-                </div>
-              ))}
-            </div>
-          </div>
-          <div className="flex flex-col">
-            <h3 className="text-md font-semibold">Request Custom Item :</h3>
-            <div className="flex justify-between w-full items-center mr-5">
-              <div className="flex flex-col w-[40%]">
-                <input
-                  id="nameCus"
-                  type="text"
-                  className="input input-sm input-bordered"
-                  placeholder="Name"
-                  value={reqItem.name}
-                  onChange={(e) =>
-                    setReqItem((prev: any) => {
-                      return { ...prev, name: e.target.value };
-                    })
-                  }
-                />
-              </div>
-              <div className="flex flex-col w-[40%]">
-                <input
-                  id="priceCus"
-                  type="text"
-                  className="input input-sm input-bordered"
-                  placeholder="Price"
-                  value={reqItem.price}
-                  onChange={(e) =>
-                    setReqItem((prev: any) => {
-                      return { ...prev, price: Number(e.target.value) };
-                    })
-                  }
-                />
-              </div>
-              <PlusCircle
-                size={20}
-                className="hover:cursor-pointer mr-10"
-                onClick={() => {
-                  if (reqItem.name && reqItem.price) {
-                    setCusItem((prev: any) => {
-                      if (prev.length) {
-                        return [
-                          ...prev,
-                          {
-                            id: prev.length + 1,
-                            name: reqItem.name,
-                            price: reqItem.price,
-                            request: true,
-                          },
-                        ];
-                      }
-                      return [
-                        {
-                          id: 99,
-                          name: reqItem.name,
-                          price: reqItem.price,
-                          request: true,
-                        },
-                      ];
-                    });
-                    setReqItem({ name: "", price: "" });
-                  }
-                }}
-              />
-            </div>
-          </div>
-          <div className="w-full">
-            <h3 className="text-md font-semibold">Total Price :</h3>
-            <div className="flex flex-col mx-5 mr-14">
-              <div className="flex w-full justify-between">
-                <h3 className="text-md">Base Price:</h3>
-                <h3 className="text-md font-semibold">{rupiah(price)}</h3>
-              </div>
-              {cusItem.length > 0 && (
-                <div className="flex w-full justify-between">
-                  <h3 className="text-md">Additional :</h3>
-                </div>
-              )}
-              {cusItem.length > 0 &&
-                cusItem.map((item: any) => (
-                  <div key={item.id} className="flex w-full justify-between">
-                    <h3 className="text-md ml-3">{item.name}:</h3>
-                    <h3 className="text-md font-semibold">
-                      {rupiah(item.price)}
-                    </h3>
-                  </div>
-                ))}
-              <div className="flex w-full justify-between border-t-2">
-                <h3 className="text-md">Total Price:</h3>
-                <h3 className="text-md font-semibold">
-                  {rupiah(
-                    price +
-                      cusItem
-                        .map((item: any) => item.price)
-                        .reduce((partialSum, a) => partialSum + a, 0)
-                  )}
-                </h3>
-              </div>
-            </div>
-          </div>
-        </div>
-        <div className="flex flex-col w-[50%]">
-          <h3 className="text-xl text-center font-semibold">Profile Details</h3>
-          <div className="flex flex-col w-full gap-2">
-            <div className="flex flex-col w-full">
-              <label htmlFor="address">Address</label>
-              <input
-                id="address"
-                type="text"
-                className="input input-sm input-bordered"
-                value={profileForm.address}
-                onChange={(e) =>
-                  setProfileForm((prev) => {
-                    return { ...prev, address: e.target.value };
-                  })
-                }
-              />
-            </div>
-            <div className="flex flex-col w-full">
-              <label htmlFor="phone">Phone</label>
-              <input
-                id="phone"
-                type="text"
-                className="input input-sm input-bordered"
-                value={profileForm.phone}
-                onChange={(e) =>
-                  setProfileForm((prev) => {
-                    return { ...prev, phone: e.target.value };
-                  })
-                }
-              />
-            </div>
-            <div className="flex justify-between gap-5">
-              <div className="flex flex-col w-full">
-                <label htmlFor="postalCode">Postal Code</label>
-                <input
-                  id="postalCode"
-                  type="text"
-                  className="input input-sm input-bordered"
-                  value={profileForm.postalCode}
-                  onChange={(e) =>
-                    setProfileForm((prev) => {
-                      return { ...prev, postalCode: e.target.value };
-                    })
-                  }
-                />
-              </div>
-              <div className="flex flex-col w-full">
-                <label htmlFor="city">City</label>
-                <input
-                  id="city"
-                  type="text"
-                  className="input input-sm input-bordered"
-                  value={profileForm.city}
-                  onChange={(e) =>
-                    setProfileForm((prev) => {
-                      return { ...prev, city: e.target.value };
-                    })
-                  }
-                />
-              </div>
-            </div>
-            <div className="flex flex-col w-full">
-              <label htmlFor="country">Country</label>
-              <input
-                id="country"
-                type="text"
-                className="input input-sm input-bordered"
-                value={profileForm.country}
-                onChange={(e) =>
-                  setProfileForm((prev) => {
-                    return { ...prev, country: e.target.value };
-                  })
-                }
-              />
-            </div>
-          </div>
-          <div className="flex items-center w-full gap-2 mt-5">
-            <h3>Choose the number of payments</h3>
-            <select
-              title="Number of Payment Options"
-              value={numberOfPayment}
-              onChange={(e) => setNumberOfPayment(Number(e.target.value))}
-              className="select select-sm select-bordered"
-            >
-              <option selected value={1}>
-                1x
-              </option>
-              <option value={2}>2x</option>
-              <option value={3}>3x</option>
-            </select>
-          </div>
-          <div className="flex items-center w-full gap-2 mt-5 m">
-            <button
-              onClick={() => createOrder()}
-              className="btn btn-primary btn-outline"
-            >
-              Create Order
-            </button>
-          </div>
-        </div>
+    <div className="space-y-6">
+      <div>
+        <Link
+          href={`/package/${data._id}`}
+          className="inline-flex items-center gap-2 text-sm font-medium text-ink/70 hover:text-ink"
+        >
+          <ArrowLeft className="h-4 w-4" aria-hidden /> Kembali ke detail paket
+        </Link>
+        <h1 className="mt-3 font-display text-3xl font-light sm:text-4xl">Formulir Pemesanan</h1>
       </div>
+
+      <form onSubmit={createOrder} noValidate className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
+        <div className="space-y-5">
+          <FormSection step={1} title="Tanggal Acara" description="Pilih tanggal pelaksanaan acara Anda.">
+            <FormField label="Tanggal" htmlFor="event-date" error={errors.date} className="sm:max-w-xs">
+              <Input
+                id="event-date"
+                type="date"
+                min={minDate}
+                value={date}
+                onChange={(e) => {
+                  setDate(e.target.value);
+                  setErrors((prev) => ({ ...prev, date: undefined }));
+                }}
+                aria-invalid={!!errors.date}
+                aria-describedby={errors.date ? "event-date-error" : undefined}
+              />
+            </FormField>
+          </FormSection>
+
+          <FormSection step={2} title="Add-ons Paket" description="Centang layanan tambahan yang Anda inginkan.">
+            <AddonPicker addons={addons} selected={selected} onToggle={toggleAddon} />
+          </FormSection>
+
+          <FormSection step={3} title="Permintaan Khusus" description="Butuh item lain? Ajukan nama dan harga yang Anda inginkan.">
+            <CustomRequest items={requests} onAdd={addRequest} onRemove={removeRequest} />
+          </FormSection>
+
+          <FormSection step={4} title="Data Pemesan" description="Alamat dan kontak untuk keperluan pesanan.">
+            <BuyerForm values={buyer} errors={errors} onChange={changeBuyer} />
+          </FormSection>
+
+          <FormSection step={5} title="Jumlah Pembayaran" description="Pilih pembayaran sekali atau bertahap.">
+            <PaymentTerms value={numberOfPayment} total={total} onChange={setNumberOfPayment} />
+          </FormSection>
+        </div>
+
+        <div className="lg:sticky lg:top-24">
+          <OrderSummary
+            data={data}
+            addons={selectedAddons}
+            requests={requests}
+            total={total}
+            numberOfPayment={numberOfPayment}
+            isSubmitting={isSubmitting}
+            error={submitError}
+          />
+        </div>
+      </form>
     </div>
   );
 };

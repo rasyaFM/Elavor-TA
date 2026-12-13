@@ -1,57 +1,55 @@
 import { Avatar, AvatarFallback, AvatarImage } from "./ui/avatar"
-import { Button } from "./ui/button"
 import { auth } from "auth"
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu"
 import { SignIn, SignOut } from "./auth-components"
 import CustomLink from "./custom-link"
 
+// Inisial untuk avatar (sebelumnya menampilkan seluruh email di dalam lingkaran)
+function initials(name?: string | null, email?: string | null) {
+  const source = (name || email || "?").trim()
+  const parts = source.split(/\s+/).slice(0, 2)
+  return parts.map((p) => p[0]?.toUpperCase()).join("") || "?"
+}
 
 export default async function UserButton() {
   const session = await auth()
   if (!session?.user) return <SignIn />
+
+  const { name, email, image } = session.user
   return (
-    <div className="flex gap-2 items-center">
-    <CustomLink href="/profile">
-        <Button className="p-0 text-semibold text-third border-0 bg-0 text-xs hover:bg-second hover:text-bold hover:text-fourth hover:text-base">
-          {session.user.name}
-        </Button>
-    </CustomLink>
     <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="ghost" className="relative w-12 h-12 rounded-full hover:bg-primary">
-          <Avatar className="w-10 h-10">
-            {session.user.image && (
-              <AvatarImage
-                src={session.user.image}
-                alt={session.user.name ?? ""}
-              />
-            )}
-            <AvatarFallback>{session.user.email}</AvatarFallback>
-          </Avatar>
-        </Button>
+      <DropdownMenuTrigger
+        aria-label="Menu akun"
+        className="flex items-center gap-2 rounded-full p-1 pr-3 text-canvas hover:bg-canvas/10 data-[state=open]:bg-canvas/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold"
+      >
+        <Avatar className="h-9 w-9">
+          {/* ASSET: foto profil default (opsional) — bulat 128×128px; dipakai bila user belum punya foto */}
+          {image && <AvatarImage src={image} alt={name ?? ""} />}
+          <AvatarFallback className="bg-gold text-sm font-semibold text-ink">
+            {initials(name, email)}
+          </AvatarFallback>
+        </Avatar>
+        <span className="max-w-[10rem] truncate text-sm">{name}</span>
       </DropdownMenuTrigger>
-      <DropdownMenuContent className="w-56 bg-second border-fourth" align="end" forceMount>
+      <DropdownMenuContent className="w-60 rounded-2xl border-mist bg-white p-2 text-ink" align="end">
         <DropdownMenuLabel className="font-normal">
-          <div className="flex flex-col space-y-1">
-            <p className="text-sm font-medium leading-none">
-              {session.user.name}
-            </p>
-            <p className="text-xs leading-none text-muted-foreground">
-              {session.user.email}
-            </p>
-          </div>
+          <p className="truncate text-sm font-medium">{name}</p>
+          <p className="truncate text-xs text-ink/60">{email}</p>
         </DropdownMenuLabel>
-        <DropdownMenuItem >
-          <SignOut className="bg-third text-white"/>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem asChild className="cursor-pointer rounded-xl px-2 py-2">
+          <CustomLink href="/profile">Profil Saya</CustomLink>
         </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <SignOut />
       </DropdownMenuContent>
     </DropdownMenu>
-    </div>
   )
 }

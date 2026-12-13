@@ -23,7 +23,11 @@ export default function OrderDetailPage() {
       try {
         const res = await fetch(`/api/order/${id}`);
         if (!res.ok) {
-          throw new Error("Gagal memuat detail pesanan.");
+          throw new Error(
+            res.status === 403
+              ? "Anda tidak memiliki akses ke pesanan ini."
+              : "Gagal memuat detail pesanan."
+          );
         }
         const data = await res.json();
         if (data?.orderDatas) {

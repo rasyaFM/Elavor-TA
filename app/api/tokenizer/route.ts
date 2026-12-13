@@ -1,20 +1,15 @@
-// @ts-expect-error midtrans-client does not ship with TypeScript type declarations
-import MidTrans from "midtrans-client";
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "auth";
 import connectMongoDB from "@/lib/mongodb";
+import { snap } from "@/lib/midtrans";
+import { getActor, isOrderOwner } from "@/lib/access";
+import { isPayable } from "@/lib/order-status";
+import mongoose from "mongoose";
 import Order from "@/models/order";
-
-const snap = new MidTrans.Snap({
-  isProduction: false,
-  serverKey: process.env.SERVER_MIDTRANS || "",
-  clientKey: process.env.CLIENT_MIDTRANS || "",
-});
 
 export async function POST(req: NextRequest) {
   try {
-    const session = await auth();
-    if (!session?.user) {
+    const actor = await getActor();
+    if (!actor) {
       return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
     }
 
@@ -26,10 +21,26 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    if (!mongoose.Types.ObjectId.isValid(orderId)) {
+      return NextResponse.json({ message: "Invalid order ID" }, { status: 400 });
+    }
+
     await connectMongoDB();
     const order = await Order.findById(orderId);
     if (!order) {
       return NextResponse.json({ message: "Order not found" }, { status: 404 });
+    }
+
+    // Hanya klien pemilik pesanan yang boleh membayar pesanannya
+    if (!isOrderOwner(actor, order)) {
+      return NextResponse.json({ message: "Forbidden" }, { status: 403 });
+    }
+    // Pembayaran dibuka setelah organizer menerima pesanan
+    if (!isPayable(order.status)) {
+      return NextResponse.json(
+        { message: "Pesanan belum dapat dibayar. Tunggu organizer menerima pesanan terlebih dahulu." },
+        { status: 409 }
+      );
     }
 
     // Ambil nominal asli termin dari database agar tidak bisa dimanipulasi dari frontend
@@ -41,6 +52,10 @@ export async function POST(req: NextRequest) {
         { message: "Transaction installment not found" },
         { status: 404 }
       );
+    }
+
+    if (targetTx.status === "Paid") {
+      return NextResponse.json({ message: "Termin ini sudah dibayar." }, { status: 409 });
     }
 
     const grossAmount = Math.trunc(Number(targetTx.price));

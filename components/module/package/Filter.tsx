@@ -1,56 +1,61 @@
 "use client";
 
-import { AlignJustify } from "lucide-react";
-import { redirect } from "next/navigation";
+import { cn } from "@/lib/utils";
 import React, { useEffect, useState } from "react";
 
-const getCategory = async () => {
+const getCategory = async (): Promise<ICategoryModel[]> => {
   try {
     const res = await fetch("/api/category");
     const data = await res.json();
-    if (data.category) {
-      return data.category;
-    }
+    return Array.isArray(data?.category) ? data.category : [];
   } catch (error) {
     console.log(error);
+    return [];
   }
 };
 
 type TProps = {
+  /** "" = semua kategori */
+  value: string;
   onChange: (value: string) => void;
 };
 
-export default function FilterPack(props: Readonly<TProps>) {
-  const [category, setCategory] = useState([]);
-  const [valCat, setValCat] = useState("");
+// Chip kategori: di HP bisa digeser horizontal, di layar lebar membungkus
+export default function FilterPack({ value, onChange }: Readonly<TProps>) {
+  const [categories, setCategories] = useState<ICategoryModel[]>([]);
 
   useEffect(() => {
-    getCategory().then((res) => setCategory(res));
+    getCategory().then(setCategories);
   }, []);
 
-  useEffect(() => {
-    props.onChange(valCat);
-  }, [valCat, setValCat]);
+  const chip = (label: string, val: string) => {
+    const active = value === val;
+    return (
+      <button
+        key={label}
+        type="button"
+        onClick={() => onChange(val)}
+        aria-pressed={active}
+        className={cn(
+          "shrink-0 rounded-full border px-4 py-2 text-sm font-medium transition-colors",
+          active
+            ? "border-ink bg-ink text-canvas"
+            : "border-ink/15 bg-white text-ink hover:border-ink/40"
+        )}
+      >
+        {label}
+      </button>
+    );
+  };
 
   return (
-    <div className="dropdown dropdown-hover">
-      <div className="btn btn-sm bg-second border-0 hover:bg-slate-500 hover:text-second">
-        <AlignJustify/> {/* on Click = All Paket */}
-      </div>
-      {category && (
-        <ul className="dropdown-content z-[1] menu p-2 shadow bg-second rounded-box w-52">
-          {category.map((res: ICategoryModel) => (
-            <li key={res.id}>
-              <button
-                className="btn btn-sm btn-ghost hover:bg-slate-300"
-                onClick={() => setValCat(res.name)}
-              >
-                {res.name}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+    <div
+      role="group"
+      aria-label="Filter kategori"
+      className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0"
+    >
+      {chip("Semua", "")}
+      {categories.map((c) => chip(c.name, c.name))}
     </div>
   );
 }

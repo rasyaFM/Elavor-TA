@@ -1,26 +1,21 @@
-import { signIn, signOut } from "auth"
+import { signOut } from "auth"
 import { Button } from "./ui/button"
 import CustomLink from "./custom-link"
 
-export function SignIn({
-  provider,
-  ...props
-}: { provider?: string } & React.ComponentPropsWithRef<typeof Button>) {
+// Tampil saat belum login: Login (teks) + Register (tombol gold)
+export function SignIn() {
   return (
-    <form
-      action={async () => {
-        "use server"
-        await signIn(provider)
-      }}
-      className="flex items-center gap-4"
-    >
-      <CustomLink href="/login" className="text-primary hover:text-third font-semibold text-l">
-        Login
+    <div className="flex items-center gap-2">
+      <CustomLink
+        href="/login"
+        className="rounded-full px-4 py-2 text-sm font-medium text-canvas/90 hover:text-canvas"
+      >
+        Masuk
       </CustomLink>
-      <CustomLink href="/register">
-        <Button {...props} className="text-white hover:text-second hover:bg-third">Register</Button>
-      </CustomLink>
-    </form>
+      <Button asChild variant="gold" size="sm">
+        <CustomLink href="/register">Daftar</CustomLink>
+      </Button>
+    </div>
   )
 }
 
@@ -29,13 +24,13 @@ export function SignOut(props: React.ComponentPropsWithRef<typeof Button>) {
     <form
       action={async () => {
         "use server"
-        await signOut({redirectTo: "/"})
+        await signOut({ redirectTo: "/" })
       }}
       className="w-full"
     >
-        <Button  variant="ghost" className="w-full p-0" {...props}>
-          Sign Out
-        </Button>
+      <Button type="submit" variant="ghost" className="w-full justify-start px-2" {...props}>
+        Keluar
+      </Button>
     </form>
   )
 }

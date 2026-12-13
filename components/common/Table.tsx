@@ -28,18 +28,22 @@ const Table = (props: TProps) => {
                 ))}
                 <td className="border max-w-[50px]">
                   <div className="flex gap-2">
+                    {onEdit && (
                     <button
-                      onClick={() => onEdit && onEdit(value)}
+                      onClick={() => onEdit(value)}
                       className="btn btn-outline btn-circle btn-warning h-8 min-h-8 w-8"
                     >
                       <Pencil size={15} />
                     </button>
+                    )}
+                    {onDelete && (
                     <button
-                      onClick={() => onDelete && onDelete(value)}
+                      onClick={() => onDelete(value)}
                       className="btn btn-outline btn-circle btn-error h-8 min-h-8 w-8"
                     >
                       <Trash size={15} />
                     </button>
+                    )}
                   </div>
                 </td>
               </tr>
