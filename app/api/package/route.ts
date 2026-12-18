@@ -61,91 +61,54 @@ export async function POST(request: NextRequest) {
   }
 }
 
+// Katalog publik: paket milik organizer yang DIBLOKIR tidak ditampilkan.
+//  - ?id=<organizerId> : paket milik satu organizer (dashboard)
+//  - ?all=1            : semua paket TERMASUK organizer terblokir (khusus admin)
 export async function GET(request: NextRequest) {
-  const searchParams = request.nextUrl.searchParams;
-  const organizerId = searchParams.get("id") as string;
-  if (organizerId) {
-    try {
-      const page = parseInt(searchParams.get("page") as string);
-      const limit = parseInt(searchParams.get("limit") as string);
-      await connectMongoDB();
-      if (page && limit) {
-        const startIndex = (page - 1) * limit;
-        const endIndex = page * limit;
-        const totalRecords = await Package.countDocuments();
-        let next = undefined;
-        if (endIndex < totalRecords) {
-          next = {
-            page: page + 1,
-            limit: limit,
-          };
-        }
-        let previous = undefined;
-        if (startIndex > 0 && startIndex <= totalRecords) {
-          previous = {
-            page: page - 1,
-            limit: limit,
-          };
-        }
+  try {
+    const searchParams = request.nextUrl.searchParams;
+    const organizerId = searchParams.get("id");
+    const page = parseInt(searchParams.get("page") as string);
+    const limit = parseInt(searchParams.get("limit") as string);
+    await connectMongoDB();
 
-        const allPackage = await Package.find({ userId: organizerId })
-          .limit(limit)
-          .skip(startIndex);
-        return Response.json({
-          next,
-          previous,
-          totalRecords,
-          packageDatas: allPackage,
-        });
-      } else {
-        const allPackage = await Package.find({ userId: organizerId });
-        return Response.json({ packageDatas: allPackage });
+    let filter: Record<string, unknown> = {};
+    if (organizerId) {
+      filter = { userId: organizerId };
+    } else {
+      let includeBlocked = false;
+      if (searchParams.get("all") === "1") {
+        const actor = await getActor();
+        includeBlocked = actor?.role === "admin";
       }
-    } catch (error) {
-      return new Response("401 Unauthorized", {
-        status: 401,
-      });
+      if (!includeBlocked) {
+        const blockedIds = (await User.find({ status: "blocked" }).select("_id").lean()).map((u) =>
+          String(u._id)
+        );
+        if (blockedIds.length) filter = { userId: { $nin: blockedIds } };
+      }
     }
-  } else {
-    try {
-      const page = parseInt(searchParams.get("page") as string);
-      const limit = parseInt(searchParams.get("limit") as string);
-      await connectMongoDB();
-      if (page && limit) {
-        const startIndex = (page - 1) * limit;
-        const endIndex = page * limit;
-        const totalRecords = await Package.countDocuments();
-        let next = undefined;
-        if (endIndex < totalRecords) {
-          next = {
-            page: page + 1,
-            limit: limit,
-          };
-        }
-        let previous = undefined;
-        if (startIndex > 0 && startIndex <= totalRecords) {
-          previous = {
-            page: page - 1,
-            limit: limit,
-          };
-        }
 
-        const allPackage = await Package.find().limit(limit).skip(startIndex);
-        return Response.json({
-          next,
-          previous,
-          totalRecords,
-          packageDatas: allPackage,
-        });
-      } else {
-        const allPackage = await Package.find();
-        return Response.json({ packageDatas: allPackage });
-      }
-    } catch (error) {
-      return new Response("401 Unauthorized", {
-        status: 401,
-      });
+    if (page && limit) {
+      const startIndex = (page - 1) * limit;
+      const endIndex = page * limit;
+      const totalRecords = await Package.countDocuments(filter);
+      const next = endIndex < totalRecords ? { page: page + 1, limit } : undefined;
+      const previous =
+        startIndex > 0 && startIndex <= totalRecords ? { page: page - 1, limit } : undefined;
+      const packages = await Package.find(filter).sort({ createdAt: -1 }).limit(limit).skip(startIndex);
+      return Response.json({ next, previous, totalRecords, packageDatas: packages });
     }
+
+    const packages = await Package.find(filter).sort({ createdAt: -1 });
+    return Response.json({ packageDatas: packages });
+  } catch (error) {
+    // Sebelumnya semua error disamarkan sebagai "401 Unauthorized" sehingga penyebab asli tidak terlihat.
+    console.error("GET /api/package error:", error);
+    return Response.json(
+      { message: "Gagal memuat paket", error: error instanceof Error ? error.message : String(error) },
+      { status: 500 }
+    );
   }
 }
 

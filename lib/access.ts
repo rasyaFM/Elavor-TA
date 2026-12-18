@@ -1,5 +1,6 @@
 import connectMongoDB from "@/lib/mongodb";
 import User from "@/models/user";
+import { findBlacklisted } from "@/lib/blacklist";
 import { auth } from "auth";
 import type { TActorRole } from "@/lib/order-status";
 
@@ -23,11 +24,13 @@ export async function getActor(): Promise<TActor | null> {
   await connectMongoDB();
   let user: any = null;
   try {
-    user = await User.findById(sessionId).select("name email role").lean();
+    user = await User.findById(sessionId).select("name email role status").lean();
   } catch {
     return null; // id tidak valid
   }
-  if (!user) return null;
+  if (!user || user.status === "blocked") return null; // akun dihapus/diblokir: tidak bisa bertransaksi
+  // Email masuk blacklist (mis. entri manual) → ditolak. Admin dikecualikan agar tidak terkunci.
+  if (user.role !== "admin" && (await findBlacklisted({ email: user.email }))) return null;
 
   return {
     id: String(user._id),

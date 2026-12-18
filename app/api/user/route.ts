@@ -1,70 +1,12 @@
 import connectMongoDB from "@/lib/mongodb";
 import User from "@/models/user";
-import { genSaltSync, hashSync } from "bcrypt-ts";
 import { NextRequest } from "next/server";
 import { auth } from "auth";
+import { getActor } from "@/lib/access";
+import Order from "@/models/order";
+import mongoose from "mongoose";
 
-const hashPass = (password: string) => {
-  const salt = genSaltSync(10);
-  return hashSync(password, salt);
-};
-
-export async function POST(request: Request) {
-  try {
-    const formData = await request.formData();
-
-    const name = formData.get("name")?.toString();
-    const email = formData.get("email")?.toString();
-    const password = formData.get("password")?.toString();
-    const address = formData.get("address")?.toString() || undefined;
-    const phone = formData.get("phone")?.toString() || undefined;
-    const image = formData.get("image")?.toString() || undefined;
-
-    if (!name || !email || !password) {
-      return Response.json(
-        { message: "Name, email, and password are required" },
-        { status: 400 }
-      );
-    }
-
-    await connectMongoDB();
-
-    const normalizedEmail = email.toLowerCase().trim();
-    const existingUser = await User.findOne({ email: normalizedEmail });
-    if (existingUser) {
-      return Response.json(
-        { message: "Email is already registered" },
-        { status: 400 }
-      );
-    }
-
-    const data = await User.create({
-      name: name.trim(),
-      email: normalizedEmail,
-      password: hashPass(password),
-      role: "klien",
-      address,
-      phone,
-      image,
-    });
-
-    return Response.json(
-      {
-        message: "Success created new user",
-        data: {
-          _id: data._id,
-          name: data.name,
-          email: data.email,
-          role: data.role,
-        },
-      },
-      { status: 201 }
-    );
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "Unknown error";
-    return Response.json({ message: "Error", error: message }, { status: 500 });
-  }
-}
+// Pendaftaran akun hanya lewat POST /api/register (satu pintu, dengan validasi blacklist).
 
 export async function GET(request: NextRequest) {
   try {
@@ -109,27 +51,50 @@ export async function GET(request: NextRequest) {
   }
 }
 
+// Hapus akun KLIEN (admin). Organizer dihapus lewat /api/admin/organizer/[id] (ada pengecekan pesanan aktif).
 export async function DELETE(request: NextRequest) {
   try {
-    const session = await auth();
-    const currentUser = session?.user as { role?: string } | undefined;
-
-    if (!session || currentUser?.role !== "admin") {
+    const actor = await getActor();
+    if (!actor) return Response.json({ message: "Unauthorized" }, { status: 401 });
+    if (actor.role !== "admin") {
       return Response.json({ message: "Forbidden: Admin only" }, { status: 403 });
     }
 
     const { _id } = await request.json();
-    if (!_id) {
+    if (!_id || !mongoose.Types.ObjectId.isValid(_id)) {
       return Response.json({ message: "_id required" }, { status: 400 });
+    }
+    if (_id === actor.id) {
+      return Response.json({ message: "Anda tidak dapat menghapus akun sendiri" }, { status: 400 });
     }
 
     await connectMongoDB();
-    const status = await User.deleteOne({ _id });
+    const target = await User.findById(_id).select("role").lean();
+    if (!target) return Response.json({ message: "User not found" }, { status: 404 });
+    if (target.role === "admin") {
+      return Response.json({ message: "Akun admin tidak dapat dihapus dari sini" }, { status: 403 });
+    }
+    if (target.role === "organizer") {
+      return Response.json(
+        { message: "Gunakan menu Organizer untuk menghapus organizer." },
+        { status: 400 }
+      );
+    }
 
-    return Response.json(
-      { message: "Success delete user", status },
-      { status: 200 }
-    );
+    // Klien dengan pesanan yang masih berjalan tidak boleh dihapus
+    const active = await Order.countDocuments({
+      "profile.id": _id,
+      status: { $in: ["Requested", "Accepted", "Paid"] },
+    });
+    if (active > 0) {
+      return Response.json(
+        { message: `Klien masih memiliki ${active} pesanan aktif. Selesaikan atau batalkan dulu, atau gunakan blokir.` },
+        { status: 409 }
+      );
+    }
+
+    const status = await User.deleteOne({ _id });
+    return Response.json({ message: "Success delete user", status }, { status: 200 });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown error";
     return Response.json({ message: "Error", error: message }, { status: 500 });

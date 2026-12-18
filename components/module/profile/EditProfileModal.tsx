@@ -1,152 +1,89 @@
 "use client";
 
-import { ChevronDown, ChevronUp, X } from "lucide-react";
-import React, { FormEvent, useState } from "react";
+import PasswordInput from "@/components/module/auth/PasswordInput";
+import { Button } from "@/components/ui/button";
+import FormField from "@/components/ui/form-field";
+import { Input } from "@/components/ui/input";
+import Modal from "@/components/ui/modal";
+import { isValidPhone } from "@/lib/identity";
+import React, { useEffect, useState } from "react";
 
 type TProps = {
-  success: () => void;
-  data?: IUserResponse;
+  open: boolean;
+  onClose: () => void;
+  onSaved: () => void;
+  data?: IUserResponse | null;
 };
 
-const EditProfileModal = (props: TProps) => {
-  const [id, setId] = useState(props?.data?._id);
-  const [email, setEmail] = useState(props?.data?.email);
-  const [name, setName] = useState(props?.data?.name);
-  const [password, setPassword] = useState(props?.data?.password);
-  const [newPassword, setNewPassword] = useState("");
-  const [role, setRole] = useState(props?.data?.role);
-  const [address, setAddress] = useState(props?.data?.address);
-  const [phone, setPhone] = useState(props?.data?.phone);
+// Ubah profil sendiri. Role tidak dapat diubah dari sini (hanya admin lewat dashboard).
+export default function EditProfileModal({ open, onClose, onSaved, data }: Readonly<TProps>) {
+  const [f, setF] = useState({ name: "", email: "", phone: "", address: "", password: "" });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
 
-  const [optional, setOptional] = useState(false);
-  const [creatingUser, setCreatingUser] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    setF({ name: data?.name ?? "", email: data?.email ?? "", phone: data?.phone ?? "", address: data?.address ?? "", password: "" });
+    setError("");
+    setBusy(false);
+  }, [open, data]);
 
-  async function handleFormSubmit(ev: FormEvent) {
-    ev.preventDefault();
-    setCreatingUser(true);
+  const set = (k: keyof typeof f, v: string) => setF((p) => ({ ...p, [k]: v }));
 
-    const data = optional
-      ? JSON.stringify({
-          _id: id,
-          email,
-          name,
-          password: newPassword.length ? newPassword : undefined,
-          role,
-          address,
-          phone,
-        })
-      : JSON.stringify({
-          _id: id,
-          email,
-          name,
-          password: newPassword.length ? newPassword : undefined,
-          role,
-        });
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!f.name.trim() || !f.email.trim()) return setError("Nama dan email wajib diisi.");
+    if (f.phone.trim() && !isValidPhone(f.phone)) return setError("Nomor telepon tidak valid.");
+    if (f.password && f.password.length < 6) return setError("Password baru minimal 6 karakter.");
 
-    const response = await fetch("/api/register", {
-      method: "PUT",
-      body: data,
-      headers: { "Content-Type": "application/json" },
-    });
-    if (response.ok) {
-      setCreatingUser(false);
-      props.success();
-      closeModal();
-    } else {
-      const json = await response.json();
-      setCreatingUser(false);
-      alert(json.message);
+    setBusy(true);
+    setError("");
+    try {
+      const res = await fetch("/api/register", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          _id: data?._id,
+          name: f.name,
+          email: f.email,
+          phone: f.phone,
+          address: f.address,
+          password: f.password || undefined,
+        }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok) return setError(json?.message || "Gagal menyimpan perubahan.");
+      onSaved();
+      onClose();
+    } catch {
+      setError("Koneksi bermasalah. Coba lagi.");
+    } finally {
+      setBusy(false);
     }
   }
 
-  const closeModal = () => {
-    (document?.getElementById("edit_user_modal") as HTMLDialogElement)?.close();
-  };
   return (
-    <dialog className="modal" id="edit_user_modal">
-      <div className="modal-box h-[80vh]">
-        <div className="flex justify-end">
-          <button
-            className="btn btn-circle btn-ghost h-8 min-h-8 w-8"
-            onClick={() => closeModal()}
-          >
-            <X size={18} />
-          </button>
-        </div>
-        <h5 className="text-center mb-4 mt-[-15px] font-medium text-xl text-primary">
-          Edit User Data
-        </h5>
-        <form
-          className="block max-w-xs mx-auto"
-          onSubmit={handleFormSubmit}
-          method="dialog"
-        >
-          <input
-            className="input input-bordered input-md w-full mt-2 hover:border-fourth"
-            type="name"
-            placeholder="name"
-            value={name}
-            disabled={creatingUser}
-            onChange={(ev) => setName(ev.target.value)}
-          />
-          <input
-            className="input input-bordered input-md w-full mt-2 disabled bg-slate-300"
-            type="emailUser"
-            placeholder="email"
-            value={email}
-          />
-          <input
-            className="input input-bordered input-md w-full mt-2 hover:border-fourth"
-            type="password"
-            placeholder="password"
-            value={newPassword}
-            disabled={creatingUser}
-            onChange={(ev) => setNewPassword(ev.target.value)}
-          />
-          <button
-            type="button"
-            className="w-fit p-0 border-0 mx-auto"
-            onClick={() => setOptional((prev) => !prev)}
-          >
-            <div className="flex items-center gap-1 font-medium text-sm mt-3">
-              optional{" "}
-              {optional ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
-            </div>
-          </button>
-          {optional && (
-            <div className="mt-2">
-              <input
-                className="input input-bordered input-md w-full mt-2 hover:border-fourth"
-                type="address"
-                placeholder="address"
-                value={address}
-                disabled={creatingUser}
-                onChange={(ev) => setAddress(ev.target.value)}
-              />
-              <input
-                className="input input-bordered input-md w-full mt-2 hover:border-fourth"
-                type="phone"
-                placeholder="phone"
-                value={phone}
-                disabled={creatingUser}
-                onChange={(ev) => setPhone(ev.target.value)}
-              />
-            </div>
-          )}
-
-          <div className="modal-action">
-            <button
-              className="hover:bg-fourth hover:text-second"
-              type="submit"
-              disabled={creatingUser}
-            >
-              Edit Data
-            </button>
-          </div>
-        </form>
-      </div>
-    </dialog>
+    <Modal
+      open={open}
+      onClose={onClose}
+      title="Ubah Profil"
+      footer={
+        <>
+          <Button variant="outline" onClick={onClose} disabled={busy}>Batal</Button>
+          <Button type="submit" form="profile-form" disabled={busy}>{busy ? "Menyimpan..." : "Simpan"}</Button>
+        </>
+      }
+    >
+      <form id="profile-form" onSubmit={submit} noValidate className="space-y-4">
+        <FormField label="Nama lengkap" htmlFor="pf-name"><Input id="pf-name" value={f.name} onChange={(e) => set("name", e.target.value)} autoComplete="name" /></FormField>
+        <FormField label="Email" htmlFor="pf-email"><Input id="pf-email" type="email" value={f.email} onChange={(e) => set("email", e.target.value)} autoComplete="email" /></FormField>
+        <FormField label="Nomor telepon" htmlFor="pf-phone"><Input id="pf-phone" type="tel" inputMode="tel" value={f.phone} onChange={(e) => set("phone", e.target.value)} autoComplete="tel" /></FormField>
+        <FormField label="Alamat" htmlFor="pf-address"><Input id="pf-address" value={f.address} onChange={(e) => set("address", e.target.value)} autoComplete="street-address" /></FormField>
+        <FormField label="Password baru" htmlFor="pf-pass" hint="Kosongkan jika tidak ingin mengganti password.">
+          <PasswordInput id="pf-pass" autoComplete="new-password" value={f.password} onChange={(e) => set("password", e.target.value)} />
+        </FormField>
+        {error && <p role="alert" className="text-sm font-medium text-danger">{error}</p>}
+      </form>
+    </Modal>
   );
-};
-
-export default EditProfileModal;
+}

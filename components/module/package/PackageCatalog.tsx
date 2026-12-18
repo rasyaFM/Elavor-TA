@@ -2,6 +2,7 @@
 
 import SectionHeaders from "@/components/sectionHeaders";
 import { Button } from "@/components/ui/button";
+import { explainStatus } from "@/lib/http-error";
 import { categoryName, type TPackage } from "@/lib/hooks/use-packages";
 import React, { useEffect, useMemo, useState } from "react";
 import CardPack from "./CardPack";
@@ -15,6 +16,7 @@ export default function PackageCatalog() {
   const [selectedCategory, setSelectedCategory] = useState("");
   const [isLoading, setIsLoading] = useState(true);
   const [isError, setIsError] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
 
   useEffect(() => {
     const fetchPackages = async () => {
@@ -22,13 +24,14 @@ export default function PackageCatalog() {
       setIsError(false);
       try {
         const res = await fetch("/api/package");
-        if (!res.ok) throw new Error("Gagal memuat daftar paket");
+        if (!res.ok) throw new Error(explainStatus(res.status));
         const data = await res.json();
         setPackages(Array.isArray(data?.packageDatas) ? data.packageDatas : []);
       } catch (error) {
         console.error("Fetch packages error:", error);
         setPackages([]);
         setIsError(true);
+        setErrorMessage(error instanceof Error ? error.message : "Gagal memuat daftar paket.");
       } finally {
         setIsLoading(false);
       }
@@ -89,7 +92,7 @@ export default function PackageCatalog() {
         ) : isError ? (
           <div className="rounded-3xl bg-white p-10 text-center shadow-soft">
             <p className="font-medium text-ink">Katalog belum dapat dimuat.</p>
-            <p className="mt-1 text-sm text-ink/70">Periksa koneksi Anda lalu coba lagi.</p>
+            <p className="mt-1 text-sm text-ink/70">{errorMessage || "Periksa koneksi Anda lalu coba lagi."}</p>
             <Button className="mt-5" size="sm" onClick={() => window.location.reload()}>
               Muat Ulang
             </Button>

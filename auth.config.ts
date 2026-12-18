@@ -1,6 +1,11 @@
 import Google from "next-auth/providers/google";
 import CredentialsProvider from "next-auth/providers/credentials";
-import type { NextAuthConfig } from "next-auth";
+import { CredentialsSignin, type NextAuthConfig } from "next-auth";
+
+// Kode ini diteruskan ke halaman login (res.code) agar pesan "akun diblokir" bisa ditampilkan.
+class AccountBlockedError extends CredentialsSignin {
+  code = "account_blocked";
+}
 
 export const authConfig = {
   theme: {
@@ -39,9 +44,11 @@ export const authConfig = {
             }),
           });
 
+          if (result.status === 403) throw new AccountBlockedError();
           if (!result.ok) return null;
           return await result.json();
         } catch (error) {
+          if (error instanceof AccountBlockedError) throw error;
           console.error("Authorize error:", error);
           return null;
         }

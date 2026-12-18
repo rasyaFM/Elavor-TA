@@ -1,5 +1,8 @@
+"use client";
+
 import Image from "next/image";
 import { ImageIcon } from "lucide-react";
+import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 
 type TProps = {
@@ -18,8 +21,8 @@ type TProps = {
 /**
  * Pembungkus gambar untuk semua aset visual halaman.
  * Cari semua titik aset dengan: grep -rn "ASSET:" app components
- * Selama `src` kosong, komponen ini menampilkan kotak placeholder
- * sehingga layout tetap bisa dicek tanpa aset asli.
+ *  - `src` kosong  : kotak placeholder bertanda "ASSET" (penanda posisi aset untuk developer)
+ *  - gambar gagal dimuat (file hilang): kotak abu-abu dengan ikon saja, tanpa teks alt yang berantakan
  */
 export default function AssetImage({
   src,
@@ -30,17 +33,25 @@ export default function AssetImage({
   sizes = "100vw",
   priority,
 }: Readonly<TProps>) {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => setFailed(false), [src]);
+
   return (
     <div className={cn("relative overflow-hidden bg-mist", className)}>
-      {src ? (
+      {src && !failed ? (
         <Image
           src={src}
           alt={alt}
           fill
           sizes={sizes}
           priority={priority}
+          onError={() => setFailed(true)}
           className={cn("object-cover", imgClassName)}
         />
+      ) : src && failed ? (
+        <div role="img" aria-label={alt} className="absolute inset-0 flex items-center justify-center text-steel-deep/60">
+          <ImageIcon className="h-6 w-6" aria-hidden />
+        </div>
       ) : (
         <div
           role="img"

@@ -9,6 +9,8 @@ export interface IUser {
   phone?: string;
   role: "klien" | "organizer" | "admin";
   request: boolean;
+  /** "blocked" = akun diblokir admin (tidak bisa login/bertransaksi). Lihat models/blacklist.ts */
+  status?: "active" | "blocked";
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -33,6 +35,7 @@ const userSchema = new Schema<IUser>(
       default: "klien",
     },
     request: { type: Boolean, default: false },
+    status: { type: String, enum: ["active", "blocked"], default: "active" },
   },
   {
     timestamps: true,

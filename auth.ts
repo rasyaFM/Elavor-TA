@@ -2,6 +2,7 @@ import NextAuth from "next-auth";
 import { authConfig } from "./auth.config";
 import connectMongoDB from "@/lib/mongodb";
 import User from "@/models/user";
+import { findBlacklisted } from "@/lib/blacklist";
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   ...authConfig,
@@ -12,6 +13,14 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         try {
           await connectMongoDB();
           let existingUser = await User.findOne({ email: user.email });
+
+          // Akun diblokir atau email masuk blacklist: tolak login Google
+          if (
+            existingUser?.status === "blocked" ||
+            (await findBlacklisted({ email: user.email }))
+          ) {
+            return "/login?error=account_blocked";
+          }
 
           if (!existingUser) {
             existingUser = await User.create({

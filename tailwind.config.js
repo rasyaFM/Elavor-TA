@@ -49,12 +49,6 @@ module.exports = {
         mist: "#e2e8f0",
         success: "#1f7a4d",
         danger: "#b42318",
-
-        // --- ALIAS LEGACY: halaman lama masih memakai nama ini.
-        // Hapus setelah semua halaman dimigrasi (cek: grep -rn "bg-second\|text-third\|bg-fourth").
-        second: "#f1f1f1",
-        third: "#3f5a8f",
-        fourth: "#040619",
       },
       fontFamily: {
         sans: ["var(--font-body)", "system-ui", "sans-serif"],
@@ -84,29 +78,5 @@ module.exports = {
       },
     },
   },
-  // DaisyUI masih dipertahankan SEMENTARA untuk halaman yang belum dimigrasi.
-  // Tema "elavor" memetakan komponen daisy (btn, card, menu) ke palet baru.
-  daisyui: {
-    logs: false,
-    darkTheme: "elavor",
-    themes: [
-      {
-        elavor: {
-          primary: "#040619",
-          "primary-content": "#f1f1f1",
-          secondary: "#637db0",
-          "secondary-content": "#040619",
-          accent: "#dfa700",
-          "accent-content": "#040619",
-          neutral: "#040619",
-          "neutral-content": "#f1f1f1",
-          "base-100": "#ffffff",
-          "base-200": "#f1f1f1",
-          "base-300": "#e2e8f0",
-          "base-content": "#040619",
-        },
-      },
-    ],
-  },
-  plugins: [require("tailwindcss-animate"), require("daisyui")],
+  plugins: [require("tailwindcss-animate")],
 };

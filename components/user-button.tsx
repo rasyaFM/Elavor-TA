@@ -8,7 +8,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu"
-import { SignIn, SignOut } from "./auth-components"
+import { SignIn } from "./auth-components"
+import SignOutMenuItem from "./sign-out-menu-item"
 import CustomLink from "./custom-link"
 
 // Inisial untuk avatar (sebelumnya menampilkan seluruh email di dalam lingkaran)
@@ -48,7 +49,7 @@ export default async function UserButton() {
           <CustomLink href="/profile">Profil Saya</CustomLink>
         </DropdownMenuItem>
         <DropdownMenuSeparator />
-        <SignOut />
+        <SignOutMenuItem />
       </DropdownMenuContent>
     </DropdownMenu>
   )

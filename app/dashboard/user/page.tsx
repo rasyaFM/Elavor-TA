@@ -1,22 +1,10 @@
-"use client";
+import { requireRole } from "@/lib/guards";
+import ClientManager from "@/components/module/dashboard/user/ClientManager";
 
-import UserTable from "@/components/module/dashboard/user/UserTable";
-import { useSession } from "next-auth/react";
-import { redirect } from "next/navigation";
-import React from "react";
+export const metadata = { title: "Klien" };
 
-const Page = () => {
-  const { data: session } = useSession();
-  const user: IUserSession = session?.user ?? {};
-
-  if (user.role == "admin") {
-    return (
-      <div>
-        <UserTable />
-      </div>
-    );
-  }
-  return redirect("/");
-};
-
-export default Page;
+// Halaman hanya memanggil komponen.
+export default async function Page() {
+  await requireRole(["admin"]); // halaman khusus admin
+  return <ClientManager />;
+}

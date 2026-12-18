@@ -1,21 +1,8 @@
-import { auth } from "@/auth";
-import { redirect } from "next/navigation";
+import DashboardOverview from "@/components/module/dashboard/DashboardOverview";
 
-export default async function DashboardPage() {
-  const session = await auth();
-  const user = session?.user as IUserSession | undefined;
+export const metadata = { title: "Dashboard" };
 
-  if (!user) {
-    redirect("/login?callbackUrl=/dashboard");
-  }
-
-  if (user.role === "admin") {
-    redirect("/dashboard/user");
-  }
-
-  if (user.role === "organizer") {
-    redirect("/dashboard/package");
-  }
-
-  redirect("/");
+// Halaman hanya memanggil komponen (layout sudah menjaga akses admin/organizer)
+export default function DashboardPage() {
+  return <DashboardOverview />;
 }

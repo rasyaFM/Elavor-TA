@@ -1,4 +1,3 @@
-import { signOut } from "auth"
 import { Button } from "./ui/button"
 import CustomLink from "./custom-link"
 
@@ -16,21 +15,5 @@ export function SignIn() {
         <CustomLink href="/register">Daftar</CustomLink>
       </Button>
     </div>
-  )
-}
-
-export function SignOut(props: React.ComponentPropsWithRef<typeof Button>) {
-  return (
-    <form
-      action={async () => {
-        "use server"
-        await signOut({ redirectTo: "/" })
-      }}
-      className="w-full"
-    >
-      <Button type="submit" variant="ghost" className="w-full justify-start px-2" {...props}>
-        Keluar
-      </Button>
-    </form>
   )
 }

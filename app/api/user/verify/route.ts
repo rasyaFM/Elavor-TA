@@ -1,6 +1,7 @@
 import connectMongoDB from "@/lib/mongodb";
 import User from "@/models/user";
 import { compareSync } from "bcrypt-ts";
+import { findBlacklisted } from "@/lib/blacklist";
 
 export async function POST(request: Request) {
   try {
@@ -29,6 +30,17 @@ export async function POST(request: Request) {
       return Response.json(
         { message: "Invalid email or password" },
         { status: 401 }
+      );
+    }
+
+    // Password benar, tetapi akun diblokir / email masuk blacklist → ditolak dengan kode khusus
+    if (
+      dataUser.status === "blocked" ||
+      (dataUser.role !== "admin" && (await findBlacklisted({ email: dataUser.email })))
+    ) {
+      return Response.json(
+        { message: "Akun ini telah diblokir.", code: "account_blocked" },
+        { status: 403 }
       );
     }
 

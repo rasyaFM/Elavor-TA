@@ -1,6 +1,7 @@
 import Image from "next/image"
 import CustomLink from "./custom-link"
 import { Instagram, Twitter, Youtube } from "lucide-react"
+import { SUPPORT_EMAIL } from "@/lib/contact"
 
 const socials = [
   { label: "Instagram", href: "#", Icon: Instagram }, // ISI: URL Instagram resmi
@@ -40,7 +41,9 @@ export default function Footer() {
             <h2 className="text-xs font-semibold uppercase tracking-[0.2em] text-gold">Perusahaan</h2>
             <ul className="mt-4 space-y-3 text-sm text-canvas/80">
               <li><CustomLink href="/#kenapa-elavor" className="hover:text-canvas">Tentang Kami</CustomLink></li>
-              {/* ISI: tambahkan link Kontak (email/WhatsApp resmi) di sini */}
+              {SUPPORT_EMAIL && (
+                <li><a href={`mailto:${SUPPORT_EMAIL}`} className="hover:text-canvas">Kontak: {SUPPORT_EMAIL}</a></li>
+              )}
             </ul>
           </nav>
 

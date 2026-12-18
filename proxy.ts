@@ -5,7 +5,6 @@ import { authConfig } from "./auth.config";
 const { auth } = NextAuth(authConfig);
 
 const protectedPrefixes = ["/dashboard", "/make-order", "/order", "/profile"];
-const authPages = ["/login", "/register"];
 
 export default auth((req) => {
   const { nextUrl } = req;
@@ -21,10 +20,9 @@ export default auth((req) => {
     return NextResponse.redirect(loginUrl);
   }
 
-  const isAuthPage = authPages.some((prefix) => pathname.startsWith(prefix));
-  if (isAuthPage && isLoggedIn) {
-    return NextResponse.redirect(new URL("/dashboard", nextUrl.origin));
-  }
+  // Halaman /login dan /register TIDAK lagi dialihkan otomatis saat sudah login: komponen
+  // formnya menampilkan "Anda sudah masuk" beserta tombol Keluar (lihat AlreadySignedIn).
+  // Sebelumnya pengalihan diam-diam ke /dashboard membuat pengguna terjebak bila sesi lama masih ada.
 
   return NextResponse.next();
 });

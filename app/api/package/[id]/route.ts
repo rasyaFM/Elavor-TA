@@ -1,5 +1,6 @@
 import connectMongoDB from "@/lib/mongodb";
 import Package from "@/models/package";
+import User from "@/models/user";
 import mongoose from "mongoose";
 import { NextRequest } from "next/server";
 
@@ -17,6 +18,10 @@ export async function GET(
     await connectMongoDB();
     const result = await Package.findOne({ _id: id });
     if (result) {
+      const owner = await User.findById(result.userId).select("status").lean();
+      if (owner?.status === "blocked") {
+        return Response.json("Data Not Found", { status: 400 });
+      }
       return Response.json({ packageDatas: result });
     }
     return Response.json("Data Not Found", {

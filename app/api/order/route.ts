@@ -1,6 +1,8 @@
 import connectMongoDB from "@/lib/mongodb";
 import Order from "@/models/order";
 import Package from "@/models/package";
+import User from "@/models/user";
+import { BLOCKED_IDENTITY_MESSAGE, findBlacklisted } from "@/lib/blacklist";
 import { buildOrder, type TPackageSource } from "@/lib/order-validation";
 import { forbidden, getActor, unauthorized } from "@/lib/access";
 import { hasPaid } from "@/lib/order-status";
@@ -31,6 +33,17 @@ export async function POST(request: NextRequest) {
     const pkg = await Package.findById(packageId).lean();
     if (!pkg) {
       return Response.json({ message: "Paket tidak ditemukan." }, { status: 404 });
+    }
+
+    // Organizer yang diblokir tidak dapat menerima pesanan baru
+    const owner = await User.findById(pkg.userId).select("status").lean();
+    if (!owner || owner.status === "blocked") {
+      return Response.json({ message: "Paket ini sedang tidak tersedia." }, { status: 409 });
+    }
+
+    // Nomor telepon yang masuk daftar blacklist tidak boleh dipakai untuk memesan
+    if (await findBlacklisted({ phone: body?.profile?.phone })) {
+      return Response.json({ message: BLOCKED_IDENTITY_MESSAGE }, { status: 403 });
     }
 
     // 4) Validasi + hitung ulang total, termin, dan item di server.
